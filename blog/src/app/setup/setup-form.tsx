@@ -20,7 +20,6 @@ export function SetupForm() {
     register,
     handleSubmit,
     trigger,
-    getValues,
     formState: { errors },
   } = useForm<SetupInput>({
     resolver: zodResolver(setupSchema),

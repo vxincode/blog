@@ -4,14 +4,26 @@ import { z } from 'zod'
 import { db } from '@/lib/db'
 import { guestbookMessages, friendRequests, comments } from '@/lib/db/schema'
 import { revalidatePath } from 'next/cache'
+import { headers } from 'next/headers'
 import crypto from 'node:crypto'
 import { getCurrentUser } from '@/lib/auth'
 import { notifyNewGuestbook, notifyNewFriendRequest, notifyNewComment } from '@/lib/notifications'
 import { invalidate } from '@/lib/cache'
 
-function ipHash(ip: string): string {
-  const salt = process.env.SESSION_SECRET ?? 'salt'
-  return crypto.createHash('sha256').update(ip + salt).digest('hex')
+/**
+ * 取客户端审计信息：IP 哈希（反垃圾/同 IP 频次分析）+ User-Agent。
+ * 只存 IP 哈希不存明文，salt 来自 SESSION_SECRET（生产必配）；
+ * IP 取值优先 X-Forwarded-For 首段（经 nginx 注入），回退 X-Real-IP。
+ * 单次请求内 headers() 只读一次。
+ */
+async function getClientAudit(): Promise<{ ipHash: string; userAgent: string | null }> {
+  const h = await headers()
+  const forwarded = h.get('x-forwarded-for')
+  const ip = (forwarded ? forwarded.split(',')[0] : h.get('x-real-ip') ?? '').trim()
+  const ipHash = ip
+    ? crypto.createHash('sha256').update(ip + (process.env.SESSION_SECRET ?? 'blog-ip-hash-salt')).digest('hex')
+    : ''
+  return { ipHash, userAgent: h.get('user-agent') }
 }
 
 // ==================== 留言 ====================
@@ -40,11 +52,15 @@ export async function submitGuestbook(formData: FormData) {
     return { success: false, error: parsed.error.flatten().fieldErrors }
   }
 
+  const audit = await getClientAudit()
+
   await db.insert(guestbookMessages).values({
     nickname: parsed.data.nickname,
     email: parsed.data.email || null,
     content: parsed.data.content,
     status: 'pending',
+    ipHash: audit.ipHash,
+    userAgent: audit.userAgent,
   })
 
   // fire-and-forget：内置邮件通知
@@ -86,6 +102,8 @@ export async function submitFriendRequest(formData: FormData) {
     return { success: false, error: parsed.error.flatten().fieldErrors }
   }
 
+  const audit = await getClientAudit()
+
   await db.insert(friendRequests).values({
     name: parsed.data.name,
     url: parsed.data.url,
@@ -93,6 +111,7 @@ export async function submitFriendRequest(formData: FormData) {
     description: parsed.data.description || null,
     email: parsed.data.email || null,
     status: 'pending',
+    ipHash: audit.ipHash,
   })
 
   notifyNewFriendRequest({
@@ -137,7 +156,6 @@ export async function submitComment(formData: FormData) {
   })
 
   if (!parsed.success) {
-    console.error('[submitComment] failed:', parsed.error.flatten().fieldErrors)
     return { success: false, error: parsed.error.flatten().fieldErrors }
   }
 
@@ -145,6 +163,8 @@ export async function submitComment(formData: FormData) {
   // 博主登录后评论：免审核、标记 isAdmin
   const user = await getCurrentUser()
   const isAdmin = !!user && user.role === 'admin'
+
+  const audit = await getClientAudit()
 
   await db.insert(comments).values({
     postId: d.postId,
@@ -154,6 +174,8 @@ export async function submitComment(formData: FormData) {
     content: d.content,
     status: isAdmin ? 'approved' : 'pending',
     isAdmin,
+    ipHash: audit.ipHash,
+    userAgent: audit.userAgent,
   })
 
   notifyNewComment({

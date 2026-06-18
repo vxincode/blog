@@ -1,8 +1,8 @@
+import Image from 'next/image'
 import { getAdminMoments } from '@/lib/db/queries/moments'
 import { formatDateTime } from '@/lib/utils'
 import { MomentComposer } from './moment-composer'
 import { DeleteMomentButton } from './delete-button'
-import { deleteMoment } from '@/lib/actions/moments'
 import { FlashToast } from '@/components/flash-toast'
 
 export const metadata = { title: '瞬间管理' }
@@ -41,7 +41,15 @@ export default async function AdminMomentsPage() {
                     {images.length > 0 && (
                       <div className="mt-2 flex flex-wrap gap-1.5">
                         {images.map((url, i) => (
-                          <img key={i} src={url} alt="" className="size-16 rounded border border-border object-cover" />
+                          <Image
+                            key={i}
+                            src={url}
+                            alt=""
+                            width={64}
+                            height={64}
+                            unoptimized
+                            className="size-16 rounded border border-border object-cover"
+                          />
                         ))}
                       </div>
                     )}

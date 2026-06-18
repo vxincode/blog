@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useTransition } from 'react'
+import Image from 'next/image'
 import { Trash2, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import type { Photo } from '@/lib/db/queries/albums'
@@ -28,12 +29,14 @@ export function PhotoItem({
 
   return (
     <li className="group relative overflow-hidden rounded-lg border border-border">
-      <div className="aspect-square overflow-hidden bg-muted">
-        <img
+      <div className="relative aspect-square overflow-hidden bg-muted">
+        <Image
           src={photo.thumbnailUrl ?? photo.url}
           alt={photo.caption ?? ''}
-          className="size-full object-cover"
-          loading="lazy"
+          fill
+          unoptimized
+          sizes="200px"
+          className="object-cover"
         />
       </div>
       <div className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 transition-opacity group-hover:opacity-100">

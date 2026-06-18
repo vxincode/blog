@@ -3,7 +3,7 @@ import { getAdminAlbums } from '@/lib/db/queries/albums'
 import { formatDate } from '@/lib/utils'
 import { db } from '@/lib/db'
 import { photos } from '@/lib/db/schema'
-import { eq, sql } from 'drizzle-orm'
+import { sql } from 'drizzle-orm'
 import { DeleteAlbumButton } from './delete-button'
 import { FlashToast } from '@/components/flash-toast'
 

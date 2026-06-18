@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import Image from 'next/image'
 import { getFriendRequests, getAdminFriends } from '@/lib/db/queries/friends'
 import { formatDate } from '@/lib/utils'
 import { ReviewButtons } from '@/components/admin/review-buttons'
@@ -88,7 +89,14 @@ export default async function AdminFriendsPage({
               <li key={f.id} className="flex items-center justify-between gap-4 rounded-lg border border-border p-3">
                 <div className="flex min-w-0 items-center gap-3">
                   {f.avatar ? (
-                    <img src={f.avatar} alt={f.name} className="size-9 rounded-full object-cover" />
+                    <Image
+                      src={f.avatar}
+                      alt={f.name}
+                      width={36}
+                      height={36}
+                      unoptimized
+                      className="size-9 rounded-full object-cover"
+                    />
                   ) : (
                     <div className="flex size-9 items-center justify-center rounded-full bg-muted text-sm">{f.name.slice(0, 1)}</div>
                   )}

@@ -7,24 +7,31 @@ import { createMoment } from '@/lib/actions/moments'
 
 const MAX_IMAGES = 9
 
+interface SelectedImage {
+  file: File
+  url: string // 本地预览 blob URL，选中时创建、移除时 revoke
+}
+
 export function MomentComposer() {
   const formRef = useRef<HTMLFormElement>(null)
   const [content, setContent] = useState('')
-  const [selectedImages, setSelectedImages] = useState<File[]>([])
+  const [images, setImages] = useState<SelectedImage[]>([])
   const [submitting, setSubmitting] = useState(false)
 
   function handleImageSelect(e: React.ChangeEvent<HTMLInputElement>) {
     const files = Array.from(e.target.files ?? [])
-    const remaining = MAX_IMAGES - selectedImages.length
+    const remaining = MAX_IMAGES - images.length
     const valid = files.filter((f) => f.type.startsWith('image/')).slice(0, remaining)
     if (valid.length < files.length) toast.warning(`最多 ${MAX_IMAGES} 张`)
-    setSelectedImages([...selectedImages, ...valid])
-    // 清空 input 以便能重复选择同一文件
-    e.target.value = ''
+    // 在事件里创建 blob URL（setState 只在事件中发生，符合 React 规则）
+    const next = valid.map((file) => ({ file, url: URL.createObjectURL(file) }))
+    setImages([...images, ...next])
+    e.target.value = '' // 清空 input 以便能重复选择同一文件
   }
 
   function removeImage(index: number) {
-    setSelectedImages(selectedImages.filter((_, i) => i !== index))
+    URL.revokeObjectURL(images[index].url) // 移除时立即释放，避免内存泄漏
+    setImages(images.filter((_, i) => i !== index))
   }
 
   async function handleSubmit(formData: FormData) {
@@ -33,8 +40,7 @@ export function MomentComposer() {
       return
     }
     setSubmitting(true)
-    // 追加选中的图片到 formData
-    selectedImages.forEach((f) => formData.append('images', f))
+    images.forEach((img) => formData.append('images', img.file))
     try {
       const res = await createMoment(formData)
       if (res?.error) {
@@ -61,11 +67,13 @@ export function MomentComposer() {
       />
 
       {/* 图片预览 */}
-      {selectedImages.length > 0 && (
+      {images.length > 0 && (
         <div className="mt-2 flex flex-wrap gap-2">
-          {selectedImages.map((img, i) => (
-            <div key={i} className="relative size-20">
-              <img src={URL.createObjectURL(img)} alt="" className="size-full rounded-md border border-border object-cover" />
+          {images.map((img, i) => (
+            <div key={`${img.file.name}-${img.file.lastModified}-${i}`} className="relative size-20">
+              {/* blob URL（本地文件预览），next/image 不适用，用原生 img */}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={img.url} alt="" className="size-full rounded-md border border-border object-cover" />
               <button
                 type="button"
                 onClick={() => removeImage(i)}
@@ -82,14 +90,14 @@ export function MomentComposer() {
         <div className="flex items-center gap-3">
           <label className="flex cursor-pointer items-center gap-1 text-sm text-muted-foreground transition hover:text-foreground">
             <ImagePlus className="size-4" />
-            <span>图片 {selectedImages.length}/{MAX_IMAGES}</span>
+            <span>图片 {images.length}/{MAX_IMAGES}</span>
             <input
               type="file"
               accept="image/jpeg,image/png,image/webp,image/gif"
               multiple
               className="hidden"
               onChange={handleImageSelect}
-              disabled={selectedImages.length >= MAX_IMAGES}
+              disabled={images.length >= MAX_IMAGES}
             />
           </label>
           <input

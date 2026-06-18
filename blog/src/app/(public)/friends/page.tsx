@@ -1,5 +1,6 @@
 import { getFriends } from '@/lib/db/queries/friends'
 import { FriendForm } from './friend-form'
+import Image from 'next/image'
 import type { Metadata } from 'next'
 
 export const metadata: Metadata = { title: '友邻', description: '友情链接。' }
@@ -25,7 +26,15 @@ export default async function FriendsPage() {
                 className="flex items-start gap-3 rounded-lg border border-border p-4 transition-colors hover:border-primary"
               >
                 {f.avatar ? (
-                  <img src={f.avatar} alt={f.name} className="size-10 rounded-full object-cover" />
+                  // 友邻头像是任意外链，unoptimized 绕过 next/image 的域名白名单
+                  <Image
+                    src={f.avatar}
+                    alt={f.name}
+                    width={40}
+                    height={40}
+                    unoptimized
+                    className="size-10 rounded-full object-cover"
+                  />
                 ) : (
                   <div className="flex size-10 items-center justify-center rounded-full bg-muted text-sm font-medium">
                     {f.name.slice(0, 1)}

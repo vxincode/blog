@@ -5,7 +5,7 @@ import { db } from '@/lib/db'
 import { photos } from '@/lib/db/schema'
 import { sql } from 'drizzle-orm'
 import { requireAdmin } from '@/lib/auth'
-import { processUpload, UploadError } from '@/lib/upload'
+import { processUpload } from '@/lib/upload'
 
 /** 单张照片上传：处理图片 + 写入数据库 */
 export async function addPhoto(albumId: string, file: File) {

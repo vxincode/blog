@@ -1,5 +1,5 @@
 import { db } from '@/lib/db'
-import { categories, posts, postCategories } from '@/lib/db/schema'
+import { categories, postCategories } from '@/lib/db/schema'
 import { eq, sql, desc } from 'drizzle-orm'
 
 export type Category = typeof categories.$inferSelect

@@ -44,12 +44,17 @@ export function ImageUpload({ value, onChange, label, className }: ImageUploadPr
       <div className="flex items-center gap-3">
         {value ? (
           <div className="relative size-16 shrink-0 overflow-hidden rounded-md border border-border">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={value} alt="预览" className="size-full object-cover" />
+            <Image
+              src={value}
+              alt="预览"
+              fill
+              unoptimized
+              className="object-cover"
+            />
             <button
               type="button"
               onClick={() => onChange('')}
-              className="absolute right-0 top-0 rounded-bl-md bg-background/80 p-0.5"
+              className="absolute right-0 top-0 z-10 rounded-bl-md bg-background/80 p-0.5"
               aria-label="移除"
             >
               <X className="size-3" />

@@ -75,15 +75,16 @@ export function looksLikeHtml(content: string): boolean {
 }
 
 // 语法高亮管道：先 sanitize 消毒（安全），再用 Shiki 给 <pre><code> 上色。
-// 单主题 dracula（固定深色，明暗模式下都显示同一套配色）。
-// 把语言写进 data-lang 供前端「语言标签」读取。全部在服务端运行（SSR/ISR）。
+// GitHub Dark 主题：柔和专业的配色，背景 #24292e，明暗模式下都显示同一深色。
+// 把语言写进 data-lang 供前端「头部语言标签」读取。全部在服务端运行（SSR/ISR）。
 const highlightProcessor = unified()
   .use(rehypeParse, { fragment: true })
   .use(rehypeShiki, {
-    // Dracula：鲜艳配色（粉/绿/紫/青）。深色主题，代码块固定深色，明暗模式下都显示。
-    theme: 'dracula',
+    // GitHub Dark：背景 #24292e，token 配色柔和（蓝关键字/绿字符串/橙数字）。
+    // 深色主题，代码块固定深色，明暗模式下都显示同一套，避免双主题切换的复杂度。
+    theme: 'github-dark',
     // Shiki 会丢掉输入的 language-xxx 类，这里把语言写进 data-lang，
-    // 供前端「语言标签」读取（否则前端只能显示 "text"）
+    // 供前端「头部语言标签」读取（否则前端只能显示 "text"）
     transformers: [
       {
         name: 'code-lang-attr',

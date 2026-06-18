@@ -289,80 +289,134 @@ html.dark * {
 }
 
 /* ============================================================
-   代码块：Shiki(Dracula) 高亮 + 行号 + 语言标签 + 复制按钮
-   - 固定深色（Dracula #282a36）：明暗模式下代码块都显示该鲜艳深色主题
-   - token 颜色由 Shiki 内联 style 直接给出（粉#ff79c6/绿#50fa7b/青#8be9fd/紫#bd93f9/黄#f1fa8c）
+   代码块：Shiki(GitHub Dark) 高亮 + 行号 + 语言标签 + 复制按钮 + 折叠
+   - 固定深色（GitHub Dark #24292e）：明暗模式下都显示该深色主题
+   - token 颜色由 Shiki 内联 style 直接给出（蓝关键字/绿字符串/橙数字等）
    - 行号：Shiki 每行 <span class="line">，用 CSS counter 生成
-   - 语言标签 + 复制按钮：客户端注入到 .code-header
+   - 头部语言标签 + 复制按钮：客户端注入到 .code-block__header
+   - 折叠：≥20 行默认折叠（显示前 15 行 + 渐变遮罩 + 展开按钮）
    ============================================================ */
-/* 代码块卡片（整块统一深色表面） */
+.prose {
+  --code-bg: #24292e;
+  --code-fg: #e1e4e8;
+  --code-lh: 1.6rem; /* 代码行高基准，行号/折叠 max-height 都基于此 */
+  --code-muted: #6e7681;
+}
+
+/* 代码块卡片 */
 .prose .code-block {
   position: relative;
   margin: 1.75em 0;
-  background: #282a36;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 12px;
+  background: var(--code-bg);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
   overflow: hidden;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18), 0 1px 2px rgba(0, 0, 0, 0.1);
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.15), 0 1px 2px rgba(0, 0, 0, 0.08);
 }
-.prose .code-header {
+
+/* 头部信息栏：语言标签（左）+ 复制按钮（右） */
+.prose .code-block__header {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
-  padding: 0.55rem 0.9rem;
-  background: transparent;
+  justify-content: space-between;
+  padding: 0.5rem 0.9rem;
+  background: rgba(0, 0, 0, 0.18);
   border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-  font-size: 0.75rem;
 }
-/* macOS 风格三个小圆点（纯装饰） */
-.prose .code-dots {
-  display: inline-flex;
-  gap: 0.4rem;
-}
-.prose .code-dots .dot {
-  width: 0.75rem;
-  height: 0.75rem;
-  border-radius: 9999px;
-  display: inline-block;
-}
-.prose .dot-red { background: #ff5f56; }
-.prose .dot-yellow { background: #ffbd2e; }
-.prose .dot-green { background: #27c93f; }
-.prose .code-lang {
-  color: #bd93f9;
+.prose .code-block__lang {
+  color: var(--code-muted);
   font-family: var(--font-mono);
-  font-size: 0.82em;
+  font-size: 0.78rem;
+  font-weight: 500;
   letter-spacing: 0.02em;
 }
-.prose .code-copy {
-  margin-left: auto;
+.prose .code-block__copy {
   display: inline-flex;
   align-items: center;
-  gap: 0.3rem;
-  padding: 0.25rem 0.7rem;
-  border-radius: 0.375rem;
-  color: #6272a4;
+  gap: 0.35rem;
+  padding: 0.25rem 0.6rem;
+  border-radius: 6px;
+  color: var(--code-muted);
   background: transparent;
   border: 1px solid transparent;
   cursor: pointer;
   font-size: 0.75rem;
+  font-family: var(--font-mono);
   transition: color 0.15s, background-color 0.15s, border-color 0.15s;
 }
-.prose .code-copy:hover {
-  color: #f8f8f2;
+.prose .code-block__copy:hover {
+  color: var(--code-fg);
   background: rgba(255, 255, 255, 0.08);
   border-color: rgba(255, 255, 255, 0.12);
 }
+.prose .code-block__copy--done {
+  color: #3fb950; /* GitHub green，复制成功反馈 */
+}
+.prose .code-block__copy-icon {
+  display: inline-flex;
+  align-items: center;
+}
 
-/* Shiki 的 <pre> 本体（Dracula 底） */
+/* 代码体容器（折叠时限制高度） */
+.prose .code-block__body {
+  position: relative;
+  max-height: none;
+  transition: max-height 0.3s ease;
+}
+/* 折叠状态：显示前 15 行（15 × 行高 + 上下 padding） */
+.prose .code-block--collapsed .code-block__body {
+  max-height: calc(var(--code-lh) * 15 + 2rem);
+  overflow: hidden;
+}
+
+/* 折叠遮罩 + 展开按钮 */
+.prose .code-block__overlay {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  justify-content: center;
+  padding-top: 3rem;
+  background: linear-gradient(
+    to bottom,
+    rgba(36, 41, 46, 0) 0%,
+    rgba(36, 41, 46, 0.85) 60%,
+    rgba(36, 41, 46, 0.98) 100%
+  );
+  pointer-events: none;
+}
+.prose .code-block__expand {
+  pointer-events: auto;
+  margin-bottom: 0.6rem;
+  padding: 0.35rem 1rem;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--code-fg);
+  font-size: 0.78rem;
+  font-family: var(--font-mono);
+  cursor: pointer;
+  transition: background-color 0.15s, border-color 0.15s;
+}
+.prose .code-block__expand:hover {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 255, 255, 0.28);
+}
+/* 展开后隐藏遮罩 */
+.prose .code-block:not(.code-block--collapsed) .code-block__overlay {
+  display: none;
+}
+
+/* Shiki 的 <pre> 本体（GitHub Dark 底） */
 .prose pre.shiki {
   margin: 0;
   padding: 1rem 1.25rem;
-  background: #282a36 !important;
-  color: #f8f8f2;
+  background: var(--code-bg) !important;
+  color: var(--code-fg);
   overflow-x: auto;
-  font-size: 0.875em;
-  line-height: 1.5;
+  font-size: 0.85rem;
+  line-height: var(--code-lh);
   border: none;
 }
 .prose pre.shiki code {
@@ -375,7 +429,7 @@ html.dark * {
 .prose pre.shiki .line {
   counter-increment: sh-line;
   display: block;
-  min-height: 1.5em;
+  min-height: var(--code-lh);
 }
 /* 空行：Shiki 输出 <span class="line"></span>，无内容时浏览器可能塌陷或高度异常。
    补零宽占位让行盒正常撑起，与有内容行等高。 */
@@ -385,11 +439,11 @@ html.dark * {
 .prose pre.shiki .line::before {
   content: counter(sh-line);
   display: inline-block;
-  width: 2em;
-  margin-right: 1em;
+  width: 2.5em;
+  margin-right: 1.2em;
   text-align: right;
-  color: #6272a4;
-  opacity: 0.75;
+  color: var(--code-muted);
+  opacity: 0.6;
   user-select: none;
   -webkit-user-select: none;
 }

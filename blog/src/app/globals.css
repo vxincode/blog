@@ -357,12 +357,12 @@ html.dark * {
 /* Shiki 的 <pre> 本体（Dracula 底） */
 .prose pre.shiki {
   margin: 0;
-  padding: 1.1rem 1.25rem;
+  padding: 1rem 1.25rem;
   background: #282a36 !important;
   color: #f8f8f2;
   overflow-x: auto;
   font-size: 0.875em;
-  line-height: 1.6;
+  line-height: 1.5;
   border: none;
 }
 .prose pre.shiki code {
@@ -375,7 +375,7 @@ html.dark * {
 .prose pre.shiki .line {
   counter-increment: sh-line;
   display: block;
-  min-height: 1.6em;
+  min-height: 1.5em;
 }
 /* 空行：Shiki 输出 <span class="line"></span>，无内容时浏览器可能塌陷或高度异常。
    补零宽占位让行盒正常撑起，与有内容行等高。 */

@@ -20,6 +20,7 @@ export function Header({
   const items = navItems ?? []
   const [menuOpen, setMenuOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
+  const closeMenu = () => setMenuOpen(false)
 
   // 点击菜单外部时关闭
   useEffect(() => {
@@ -32,11 +33,6 @@ export function Header({
     document.addEventListener('mousedown', handleClickOutside)
     return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [menuOpen])
-
-  // 路由切换时关闭菜单
-  useEffect(() => {
-    setMenuOpen(false)
-  }, [pathname])
 
   return (
     <header className="sticky top-0 z-50 border-b border-border bg-card/80 backdrop-blur-md">
@@ -101,6 +97,7 @@ export function Header({
                     <li key={`mobile-${item.label}-${item.href}`} className="my-0.5 first:mt-0 last:mb-0">
                       <Link
                         href={item.href}
+                        onClick={closeMenu}
                         target={item.openInNewTab ? '_blank' : undefined}
                         rel={item.openInNewTab ? 'noopener noreferrer' : undefined}
                         className={cn(

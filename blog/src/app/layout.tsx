@@ -1,6 +1,8 @@
 import type { Metadata } from 'next'
 import './globals.css'
 import { Toaster } from '@/components/ui/sonner'
+import { ThemeProvider } from '@/components/theme-provider'
+import { getSiteSettings } from '@/lib/db/queries/settings'
 
 // 不使用 next/font/google：CJK 字体（Noto Sans/Serif SC）会被切成 ~200 个 unicode-range
 // 分片自托管（约 8MB），浏览器按页面中文逐片拉取，首屏多出 1MB+ 和几十个请求。
@@ -35,12 +37,16 @@ export async function generateMetadata(): Promise<Metadata> {
   }
 }
 
-import { ThemeProvider } from '@/components/theme-provider'
-import { getSiteSettings } from '@/lib/db/queries/settings'
+// 防主题闪烁：在 hydration 前同步执行，按 localStorage / 系统偏好给 <html> 加 dark class。
+// 必须内联在 <head> 里且同步运行，否则首帧会按默认配色渲染后再切换（FOUC）。
+const themeInitScript = `(function(){try{var t=localStorage.getItem('theme');var d=t==='dark'||((t==='system'||!t)&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.classList.toggle('dark',d);}catch(e){}})()`
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="zh-CN" suppressHydrationWarning className="h-full antialiased">
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+      </head>
       <body className="flex min-h-full flex-col bg-background text-foreground">
         <ThemeProvider>{children}</ThemeProvider>
         <Toaster richColors position="top-center" />

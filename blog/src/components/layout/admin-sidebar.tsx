@@ -24,55 +24,58 @@ const NAV = [
   ]},
 ]
 
+// 导航项列表：声明在组件外部，避免每次渲染重建。
+// 提到顶层后通过 props 把 pathname / onNavigate 传进去，状态不再丢失。
+function NavItems({ pathname, onNavigate }: { pathname: string; onNavigate: () => void }) {
+  return (
+    <>
+      {NAV.map((section) => (
+        <div key={section.group}>
+          <p className="px-3 pb-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+            {section.group}
+          </p>
+          {section.items.map((item) => {
+            const active = pathname === item.href || (item.href !== '/admin' && pathname.startsWith(item.href))
+            const Icon = item.icon
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                onClick={onNavigate}
+                className={`flex h-9 items-center gap-2 rounded-md px-3 text-sm transition-colors ${
+                  active
+                    ? 'bg-primary/10 text-primary'
+                    : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                }`}
+              >
+                <Icon className="size-4" />
+                {item.label}
+              </Link>
+            )
+          })}
+        </div>
+      ))}
+    </>
+  )
+}
+
+function LogoutButton() {
+  return (
+    <form action="/api/auth/logout" method="post">
+      <button
+        type="submit"
+        className="flex h-9 w-full items-center gap-2 rounded-md px-3 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+      >
+        <LogOut className="size-4" /> 退出登录
+      </button>
+    </form>
+  )
+}
+
 export function AdminSidebar() {
   const pathname = usePathname()
   const [open, setOpen] = useState(false)
-
-  function NavItems() {
-    return (
-      <>
-        {NAV.map((section) => (
-          <div key={section.group}>
-            <p className="px-3 pb-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">
-              {section.group}
-            </p>
-            {section.items.map((item) => {
-              const active = pathname === item.href || (item.href !== '/admin' && pathname.startsWith(item.href))
-              const Icon = item.icon
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  onClick={() => setOpen(false)}
-                  className={`flex h-9 items-center gap-2 rounded-md px-3 text-sm transition-colors ${
-                    active
-                      ? 'bg-primary/10 text-primary'
-                      : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-                  }`}
-                >
-                  <Icon className="size-4" />
-                  {item.label}
-                </Link>
-              )
-            })}
-          </div>
-        ))}
-      </>
-    )
-  }
-
-  function LogoutButton() {
-    return (
-      <form action="/api/auth/logout" method="post">
-        <button
-          type="submit"
-          className="flex h-9 w-full items-center gap-2 rounded-md px-3 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-        >
-          <LogOut className="size-4" /> 退出登录
-        </button>
-      </form>
-    )
-  }
+  const close = () => setOpen(false)
 
   return (
     <>
@@ -110,7 +113,7 @@ export function AdminSidebar() {
           </button>
         </div>
         <nav className="flex-1 flex-col gap-4 overflow-y-auto p-3">
-          <NavItems />
+          <NavItems pathname={pathname} onNavigate={close} />
         </nav>
         <div className="border-t border-border p-3">
           <LogoutButton />

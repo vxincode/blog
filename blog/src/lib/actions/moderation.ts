@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { db } from '@/lib/db'
 import { guestbookMessages, friends, friendRequests, comments } from '@/lib/db/schema'
-import { eq, inArray, sql } from 'drizzle-orm'
+import { eq, and, inArray, sql } from 'drizzle-orm'
 import { requireAdmin } from '@/lib/auth'
 import { notifyCommentApproved } from '@/lib/notifications'
 import { invalidate } from '@/lib/cache'
@@ -36,16 +36,22 @@ export async function reviewFriendRequest(requestId: string, action: 'approve' |
   const status = action === 'approve' ? 'approved' : 'rejected'
 
   if (action === 'approve') {
-    // 取申请内容，转为正式友邻
-    const [req] = await db.select().from(friendRequests).where(eq(friendRequests.id, requestId)).limit(1)
-    if (!req) return
-    // 计算下一个排序值，避免所有友邻都落在默认 0 上导致顺序错乱
-    const [{ maxOrder }] = await db
-      .select({ maxOrder: sql<number>`coalesce(max(${friends.sortOrder}), -1) + 1` })
-      .from(friends)
-    await db
-      .insert(friends)
-      .values({
+    // 事务保证原子：insert friend + update request 状态要么全成功要么全回滚。
+    // 条件更新(status='pending')防并发/重复点击产生重复友邻。
+    await db.transaction(async (tx) => {
+      const [req] = await tx
+        .select()
+        .from(friendRequests)
+        .where(eq(friendRequests.id, requestId))
+        .limit(1)
+      if (!req) return
+      if (req.status !== 'pending') return // 已处理过，幂等返回
+
+      const [{ maxOrder }] = await tx
+        .select({ maxOrder: sql<number>`coalesce(max(${friends.sortOrder}), -1) + 1` })
+        .from(friends)
+
+      await tx.insert(friends).values({
         name: req.name,
         url: req.url,
         avatar: req.avatar,
@@ -53,8 +59,12 @@ export async function reviewFriendRequest(requestId: string, action: 'approve' |
         isVisible: true,
         sortOrder: maxOrder,
       })
-      .returning()
-    await db.update(friendRequests).set({ status }).where(eq(friendRequests.id, requestId))
+
+      await tx
+        .update(friendRequests)
+        .set({ status })
+        .where(and(eq(friendRequests.id, requestId), eq(friendRequests.status, 'pending')))
+    })
   } else {
     await db.update(friendRequests).set({ status }).where(eq(friendRequests.id, requestId))
   }

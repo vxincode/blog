@@ -6,19 +6,20 @@ import { siteSettings } from '@/lib/db/schema'
 import { z } from 'zod'
 import { requireAdmin } from '@/lib/auth'
 import { invalidate } from '@/lib/cache'
+import { safeUrl } from '@/lib/validators/auth'
 
 const settingsSchema = z.object({
   siteName: z.string().min(1, '站名不能为空').max(100),
   siteDescription: z.string().max(500).optional().or(z.literal('')),
   authorName: z.string().max(100).optional().or(z.literal('')),
   authorBio: z.string().max(2000).optional().or(z.literal('')),
-  authorAvatar: z.string().optional().or(z.literal('')),
+  authorAvatar: safeUrl.optional(),
   footerText: z.string().max(200).optional().or(z.literal('')),
   seoKeywords: z.string().max(500).optional().or(z.literal('')),
   github: z.string().optional().or(z.literal('')),
   twitter: z.string().optional().or(z.literal('')),
   email: z.string().optional().or(z.literal('')),
-  logoUrl: z.string().optional().or(z.literal('')),
+  logoUrl: safeUrl.optional(),
 })
 
 export async function updateSiteSettings(formData: FormData) {

@@ -73,8 +73,8 @@ export function looksLikeHtml(content: string): boolean {
 }
 
 // 语法高亮管道：先 sanitize 消毒（安全），再用 Shiki 给 <pre><code> 上色。
-// 双主题（github-light / github-dark）+ defaultColor:false：token 颜色以 CSS 变量输出，
-// 由 globals.css 按 .dark 切换，实现跟随站点明暗主题。全部在服务端运行（SSR/ISR）。
+// 单主题 dracula（固定深色，明暗模式下都显示同一套配色）。
+// 把语言写进 data-lang 供前端「语言标签」读取。全部在服务端运行（SSR/ISR）。
 const highlightProcessor = unified()
   .use(rehypeParse, { fragment: true })
   .use(rehypeShiki, {

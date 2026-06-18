@@ -10,13 +10,14 @@ import { requireAdmin } from '@/lib/auth'
 import { excerptFromRichContent } from '@/lib/render'
 import { setFlash } from '@/lib/flash'
 import { invalidate } from '@/lib/cache'
+import { safeUrl } from '@/lib/validators/auth'
 
 const postSchema = z.object({
   title: z.string().min(1, '标题不能为空').max(200),
   slug: z.string().min(1).max(200).regex(/^[a-z0-9-]+$/, 'slug 只能包含小写字母、数字、连字符'),
   content: z.string().min(1, '内容不能为空'),
   excerpt: z.string().max(300).optional().or(z.literal('')),
-  coverImage: z.string().optional().or(z.literal('')),
+  coverImage: safeUrl.optional(),
   status: z.enum(['draft', 'published']),
   isPinned: z.enum(['on', '']).optional(),
   seoTitle: z.string().max(200).optional().or(z.literal('')),
@@ -68,6 +69,13 @@ export async function updatePost(id: string, formData: FormData) {
   const [existing] = await db.select().from(posts).where(eq(posts.id, id)).limit(1)
   if (!existing) {
     return { error: { title: ['文章不存在或已被删除'] } }
+  }
+  // slug 变更时，检查新 slug 是否被其他文章占用（唯一约束直接 update 会抛 500）
+  if (existing.slug !== d.slug) {
+    const [clash] = await db.select({ id: posts.id }).from(posts).where(eq(posts.slug, d.slug)).limit(1)
+    if (clash) {
+      return { error: { slug: ['该 slug 已被占用，请更换'] } }
+    }
   }
   const now = new Date()
   const wasDraft = existing.status !== 'published'

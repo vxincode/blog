@@ -45,9 +45,10 @@ export async function getGuestbookMessages(page = 1, pageSize = 20) {
 
 /** 后台：按状态查（含全部字段） */
 export async function getAdminGuestbookMessages(status?: 'pending' | 'approved' | 'rejected') {
-  const query = db.select().from(guestbookMessages).$dynamic()
+  // drizzle 的 .where() 返回新的 builder，必须重新赋值，否则过滤条件被丢弃
+  let query = db.select().from(guestbookMessages).$dynamic()
   if (status) {
-    query.where(eq(guestbookMessages.status, status))
+    query = query.where(eq(guestbookMessages.status, status))
   }
   return query.orderBy(desc(guestbookMessages.createdAt))
 }

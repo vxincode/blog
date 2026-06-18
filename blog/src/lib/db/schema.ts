@@ -240,7 +240,10 @@ export const comments = pgTable(
   'comment',
   {
     id: uuid('id').defaultRandom().primaryKey(),
-    postId: uuid('post_id').notNull(),
+    // 外键级联：删文章时一并删除其下评论，避免孤儿评论
+    postId: uuid('post_id')
+      .notNull()
+      .references(() => posts.id, { onDelete: 'cascade' }),
     parentId: uuid('parent_id'),
     nickname: varchar('nickname', { length: 50 }).notNull(),
     email: varchar('email', { length: 100 }),

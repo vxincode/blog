@@ -3,7 +3,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { renderContent } from '@/lib/render'
 import { getPostBySlug, getPublishedPosts, calcReadingTime } from '@/lib/db/queries/posts'
-import { formatDate } from '@/lib/utils'
+import { safeScriptJson, formatDate } from '@/lib/utils'
 import { CommentSection } from './comment-section'
 import { ViewTracker } from './view-tracker'
 import { ArticleLightbox } from '@/components/article-lightbox'
@@ -59,7 +59,10 @@ export default async function ArticlePage({ params }: { params: Promise<{ slug: 
   return (
     <article>
       <ViewTracker postId={post.id} />
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: safeScriptJson(jsonLd) }}
+      />
 
       <header className="mb-8 border-b border-border pb-6">
         <div className="flex items-center gap-3 text-sm text-muted-foreground">

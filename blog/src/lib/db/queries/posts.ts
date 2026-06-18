@@ -63,6 +63,11 @@ export async function getPostBySlug(slug: string) {
     async () => {
       const [post] = await db.select().from(posts).where(eq(posts.slug, slug)).limit(1)
       if (!post) return null
+      // 草稿没有 publishedAt，无法计算上下篇；当前文章若是草稿，直接返回空导航
+      // （前台对未发布文章 notFound，但显式判断比非空断言更安全，避免被其他调用方复用时出错）
+      if (!post.publishedAt) {
+        return { ...post, categories: [], tags: [], prev: null, next: null }
+      }
 
       const cats = await db
         .select({ category: categories })
@@ -80,7 +85,7 @@ export async function getPostBySlug(slug: string) {
       const [prev] = await db
         .select({ id: posts.id, title: posts.title, slug: posts.slug })
         .from(posts)
-        .where(and(eq(posts.status, 'published'), ne(posts.id, post.id), lt(posts.publishedAt, post.publishedAt!)))
+        .where(and(eq(posts.status, 'published'), ne(posts.id, post.id), lt(posts.publishedAt, post.publishedAt)))
         .orderBy(desc(posts.publishedAt))
         .limit(1)
 
@@ -88,7 +93,7 @@ export async function getPostBySlug(slug: string) {
       const [next] = await db
         .select({ id: posts.id, title: posts.title, slug: posts.slug })
         .from(posts)
-        .where(and(eq(posts.status, 'published'), ne(posts.id, post.id), gt(posts.publishedAt, post.publishedAt!)))
+        .where(and(eq(posts.status, 'published'), ne(posts.id, post.id), gt(posts.publishedAt, post.publishedAt)))
         .orderBy(posts.publishedAt)
         .limit(1)
 
@@ -151,6 +156,16 @@ export async function incrementViewCount(id: string) {
     .update(posts)
     .set({ viewCount: sql`${posts.viewCount} + 1` })
     .where(eq(posts.id, id))
+}
+
+/** 轻量存在性检查：文章是否已发布（浏览量计数前校验，防盲打） */
+export async function isPostPublished(id: string): Promise<boolean> {
+  const [row] = await db
+    .select({ one: sql<number>`1` })
+    .from(posts)
+    .where(and(eq(posts.id, id), eq(posts.status, 'published')))
+    .limit(1)
+  return !!row
 }
 
 /** 后台：全部日记（含草稿/归档） */

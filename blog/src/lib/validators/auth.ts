@@ -53,3 +53,17 @@ export type SetupInput = z.infer<typeof setupSchema>
 export type LoginInput = z.infer<typeof loginSchema>
 export type ChangePasswordInput = z.infer<typeof changePasswordSchema>
 export type ProfileInput = z.infer<typeof profileSchema>
+
+/**
+ * 安全 URL 校验：只允许 http(s)/mailto，拒绝 javascript:/data:/vbscript: 等
+ * 危险 scheme。这些 URL 会进 <a href>、<Image src>、OG image，不限 scheme 可被
+ * 用于 XSS（javascript: 链接）或追踪/SSRF（data: SVG、外链探测）。
+ * 空字符串通过（业务层会把空转 null）。
+ */
+export const safeUrl = z
+  .string()
+  .url('请输入有效的网址')
+  .refine((u) => /^https?:\/\//i.test(u) || /^mailto:/i.test(u), '只支持 http(s) 或 mailto 链接')
+  .max(500, '链接不超过 500 字符')
+  .or(z.literal(''))
+

@@ -47,11 +47,23 @@ export async function updatePage(id: string, formData: FormData) {
   const parsed = pageSchema.safeParse(Object.fromEntries(formData))
   if (!parsed.success) return { error: parsed.error.flatten().fieldErrors }
   const d = parsed.data
+  const [existing] = await db.select().from(pages).where(eq(pages.id, id)).limit(1)
+  if (!existing) {
+    return { error: { title: ['页面不存在或已被删除'] } }
+  }
+  const slug = d.slug ? makeSlug(d.slug) : makeSlug(d.title)
+  // slug 变更时检查冲突（唯一约束直接 update 会抛 500）
+  if (existing.slug !== slug) {
+    const [clash] = await db.select({ id: pages.id }).from(pages).where(eq(pages.slug, slug)).limit(1)
+    if (clash) {
+      return { error: { slug: ['该路径已被占用，请更换'] } }
+    }
+  }
   await db
     .update(pages)
     .set({
       title: d.title,
-      slug: d.slug ? makeSlug(d.slug) : makeSlug(d.title),
+      slug,
       content: d.content,
       status: d.status,
       updatedAt: new Date(),

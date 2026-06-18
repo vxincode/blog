@@ -1,0 +1,399 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@plugin "@tailwindcss/typography";
+
+@custom-variant dark (&:is(.dark *));
+
+/* ============================================================
+   默认配色：shadcn/ui neutral (OKLCH)
+   ============================================================ */
+
+@theme inline {
+  /* 字体 —— 系统字体栈（不托管 CJK webfont，避免 8MB 分片拖慢首屏）。
+     本机若装了 Noto/PingFang/雅黑等会自动启用，否则回退系统默认。 */
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+    "Hiragino Sans GB", "Microsoft YaHei", "Helvetica Neue", Helvetica, Arial,
+    "Noto Sans SC", sans-serif;
+  --font-serif: ui-serif, "Songti SC", "STSong", "Source Han Serif SC",
+    "Noto Serif SC", Georgia, serif;
+  --font-mono: ui-monospace, "SF Mono", "Menlo", "Consolas", "JetBrains Mono",
+    monospace;
+  --font-heading: var(--font-serif);
+
+  /* 色彩 —— 直接使用 shadcn 原生 OKLCH 变量 */
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  /* 圆角 */
+  --radius-xs: calc(var(--radius) - 4px);
+  --radius-sm: calc(var(--radius) - 2px);
+  --radius-md: var(--radius);
+  --radius-lg: calc(var(--radius) + 2px);
+  --radius-xl: calc(var(--radius) + 4px);
+
+  /* 容器 —— 前台无侧边栏，统一收窄到舒适阅读宽度 */
+  --container-prose: 680px;
+  --container-content: 760px;
+  --container-wide: 960px;
+
+  /* 动效 */
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out-soft: cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+/* ============================================================
+   Light Theme (default) — shadcn neutral
+   ============================================================ */
+:root {
+  --radius: 0.625rem;
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.556 0 0);
+  --accent: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
+  --destructive-foreground: oklch(0.985 0 0);
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.922 0 0);
+  --ring: oklch(0.708 0 0);
+  --chart-1: oklch(0.646 0.222 41.116);
+  --chart-2: oklch(0.6 0.118 184.704);
+  --chart-3: oklch(0.398 0.07 227.392);
+  --chart-4: oklch(0.828 0.189 84.429);
+  --chart-5: oklch(0.769 0.188 70.08);
+  --sidebar: oklch(0.985 0 0);
+  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar-primary: oklch(0.205 0 0);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.97 0 0);
+  --sidebar-accent-foreground: oklch(0.205 0 0);
+  --sidebar-border: oklch(0.922 0 0);
+  --sidebar-ring: oklch(0.708 0 0);
+}
+
+/* ============================================================
+   Dark Theme — shadcn neutral
+   ============================================================ */
+.dark {
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.205 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.922 0 0);
+  --primary-foreground: oklch(0.205 0 0);
+  --secondary: oklch(0.269 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --accent: oklch(0.269 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.704 0.191 22.216);
+  --destructive-foreground: oklch(0.985 0 0);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.556 0 0);
+  --chart-1: oklch(0.488 0.243 264.376);
+  --chart-2: oklch(0.696 0.17 162.48);
+  --chart-3: oklch(0.769 0.188 70.08);
+  --chart-4: oklch(0.627 0.265 303.9);
+  --chart-5: oklch(0.645 0.246 16.439);
+  --sidebar: oklch(0.205 0 0);
+  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar-primary: oklch(0.488 0.243 264.376);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.269 0 0);
+  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.556 0 0);
+}
+
+/* ============================================================
+   Base Layer
+   ============================================================ */
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  html {
+    @apply font-sans;
+  }
+
+  /* 中文排版优化 */
+  .prose-cn {
+    max-width: 68ch;
+    line-height: 1.75;
+    letter-spacing: 0.02em;
+  }
+
+  /* 灯箱范围：正文图片给个放大手势，提示可点击查看大图 */
+  .lightbox-scope img {
+    cursor: zoom-in;
+  }
+}
+
+/* ============================================================
+   Utilities
+   ============================================================ */
+@layer utilities {
+  /* 滚动揭示动画 */
+  .reveal {
+    opacity: 0;
+    transform: translateY(12px);
+    transition: opacity 0.4s var(--ease-out-soft), transform 0.4s var(--ease-out-soft);
+  }
+  .reveal[data-visible="true"] {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ============================================================
+   Reduced Motion
+   ============================================================ */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .reveal {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ============================================================
+   Theme Transition — 主题切换时背景色平滑过渡
+   ============================================================ */
+html.dark,
+html.dark body,
+html.dark * {
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+/* ============================================================
+   wangEditor 编辑区样式覆盖
+   ============================================================ */
+.w-e-text-container .w-e-text-content {
+  font-size: 16px;
+  line-height: 1.75;
+}
+.w-e-text-container h1,
+.w-e-text-container h2,
+.w-e-text-container h3,
+.w-e-text-container h4,
+.w-e-text-container h5 {
+  font-weight: 600;
+  line-height: 1.3;
+  margin: 1em 0 0.5em;
+}
+.w-e-text-container h1 { font-size: 1.875em; }
+.w-e-text-container h2 { font-size: 1.5em; }
+.w-e-text-container h3 { font-size: 1.25em; }
+.w-e-text-container h4 { font-size: 1.1em; }
+.w-e-text-container h5 { font-size: 1em; }
+.w-e-text-container p { margin: 0.5em 0; }
+.w-e-text-container ul,
+.w-e-text-container ol {
+  padding-left: 1.5em;
+  margin: 0.5em 0;
+}
+.w-e-text-container ul { list-style: disc; }
+.w-e-text-container ol { list-style: decimal; }
+.w-e-text-container blockquote {
+  border-left: 3px solid var(--border);
+  padding-left: 1em;
+  margin: 0.75em 0;
+  color: var(--muted-foreground);
+}
+.w-e-text-container pre {
+  background: var(--muted);
+  padding: 0.75em 1em;
+  border-radius: 6px;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 0.9em;
+  overflow-x: auto;
+  margin: 0.75em 0;
+}
+.w-e-text-container code {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 0.9em;
+}
+.w-e-text-container a {
+  color: var(--primary);
+  text-decoration: underline;
+}
+.w-e-text-container img {
+  max-width: 100%;
+  border-radius: 6px;
+}
+.w-e-text-container table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 0.75em 0;
+}
+.w-e-text-container th,
+.w-e-text-container td {
+  border: 1px solid var(--border);
+  padding: 0.5em 0.75em;
+}
+.w-e-text-container th {
+  background: var(--muted);
+  font-weight: 600;
+}
+
+/* ============================================================
+   代码块：Shiki(Dracula) 高亮 + 行号 + 语言标签 + 复制按钮
+   - 固定深色（Dracula #282a36）：明暗模式下代码块都显示该鲜艳深色主题
+   - token 颜色由 Shiki 内联 style 直接给出（粉#ff79c6/绿#50fa7b/青#8be9fd/紫#bd93f9/黄#f1fa8c）
+   - 行号：Shiki 每行 <span class="line">，用 CSS counter 生成
+   - 语言标签 + 复制按钮：客户端注入到 .code-header
+   ============================================================ */
+/* 代码块卡片（整块统一深色表面） */
+.prose .code-block {
+  position: relative;
+  margin: 1.75em 0;
+  background: #282a36;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18), 0 1px 2px rgba(0, 0, 0, 0.1);
+}
+.prose .code-header {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.55rem 0.9rem;
+  background: transparent;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  font-size: 0.75rem;
+}
+/* macOS 风格三个小圆点（纯装饰） */
+.prose .code-dots {
+  display: inline-flex;
+  gap: 0.4rem;
+}
+.prose .code-dots .dot {
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 9999px;
+  display: inline-block;
+}
+.prose .dot-red { background: #ff5f56; }
+.prose .dot-yellow { background: #ffbd2e; }
+.prose .dot-green { background: #27c93f; }
+.prose .code-lang {
+  color: #bd93f9;
+  font-family: var(--font-mono);
+  font-size: 0.82em;
+  letter-spacing: 0.02em;
+}
+.prose .code-copy {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.25rem 0.7rem;
+  border-radius: 0.375rem;
+  color: #6272a4;
+  background: transparent;
+  border: 1px solid transparent;
+  cursor: pointer;
+  font-size: 0.75rem;
+  transition: color 0.15s, background-color 0.15s, border-color 0.15s;
+}
+.prose .code-copy:hover {
+  color: #f8f8f2;
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+/* Shiki 的 <pre> 本体（Dracula 底） */
+.prose pre.shiki {
+  margin: 0;
+  padding: 1.1rem 1.25rem;
+  background: #282a36 !important;
+  color: #f8f8f2;
+  overflow-x: auto;
+  font-size: 0.875em;
+  line-height: 1.7;
+  border: none;
+}
+.prose pre.shiki code {
+  display: block;
+  background: transparent !important;
+  counter-reset: sh-line;
+  font-family: var(--font-mono);
+}
+/* 行号：Shiki 每行 <span class="line">，用 counter 生成 */
+.prose pre.shiki .line {
+  counter-increment: sh-line;
+  display: block;
+}
+.prose pre.shiki .line::before {
+  content: counter(sh-line);
+  display: inline-block;
+  width: 2em;
+  margin-right: 1em;
+  text-align: right;
+  color: #6272a4;
+  opacity: 0.75;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* 行内 code（非代码块）凸显 */
+.prose :not(pre) > code {
+  background: var(--muted);
+  color: var(--foreground);
+  padding: 0.15em 0.4em;
+  border-radius: 0.3rem;
+  font-size: 0.875em;
+  font-weight: 500;
+}

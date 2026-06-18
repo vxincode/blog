@@ -1,0 +1,81 @@
+# 生产部署 compose：app + postgres + redis + nginx（+ certbot 按 profile 触发）
+# 用法：配置 .env 后 docker compose up -d --build
+services:
+  app:
+    build: .
+    image: blog-app:latest
+    container_name: blog-app
+    env_file: .env
+    environment:
+      - DATABASE_URL=postgresql://${DB_USER:-blog}:${DB_PASSWORD}@postgres:5432/${DB_NAME:-blog}
+      - REDIS_URL=redis://redis:6379/0
+      - UPLOAD_DIR=/app/data/uploads
+    volumes:
+      - uploads:/app/data/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: blog-postgres
+    environment:
+      POSTGRES_USER: ${DB_USER:-blog}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: ${DB_NAME:-blog}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-blog} -d ${DB_NAME:-blog}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    container_name: blog-redis
+    # RDB 持久化：重启后缓存仍在，避免每次发布后冷启动
+    command: ["redis-server", "--save", "60 100", "--loglevel", "warning"]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+  certbot:
+    # 仅在签发/续期证书时按 profile 触发，平时不运行
+    image: certbot/certbot:latest
+    container_name: blog-certbot
+    profiles: ["cert"]
+    volumes:
+      - certs:/etc/letsencrypt
+      - certbot-www:/var/www/certbot
+
+  nginx:
+    image: nginx:alpine
+    container_name: blog-nginx
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - certs:/etc/letsencrypt:ro
+      - certbot-www:/var/www/certbot:ro
+      - uploads:/app/data/uploads:ro
+    depends_on:
+      - app
+    restart: unless-stopped
+
+volumes:
+  uploads:
+  pgdata:
+  redisdata:
+  certs:
+  certbot-www:

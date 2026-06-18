@@ -1,0 +1,1 @@
+ALTER TABLE "site_setting" ADD COLUMN "active_theme" varchar(50) DEFAULT 'inkstone';

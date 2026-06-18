@@ -1,0 +1,36 @@
+# 依赖：容器内 bun install 重新安装，绝不把宿主的 node_modules 带进镜像
+node_modules
+.pnp
+.pnp.*
+.yarn
+
+# 构建产物：镜像里重新 build，不要把宿主 .next 带进去
+.next
+out
+build
+*.tsbuildinfo
+next-env.d.ts
+
+# 本地 / 运行时数据
+data
+public/uploads
+docs
+
+# 环境变量与密钥（生产 .env 由 compose 在运行时注入，不烤进镜像）
+.env
+.env.local
+.env.*.local
+
+# 版本控制与编辑器
+.git
+.gitignore
+.dockerignore
+.vscode
+.idea
+.DS_Store
+
+# 日志
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+*.log

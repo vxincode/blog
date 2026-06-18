@@ -375,6 +375,14 @@ html.dark * {
 .prose pre.shiki .line {
   counter-increment: sh-line;
   display: block;
+  /* 保证所有行（含空行）等高：空 .line 无行内内容，浏览器按字体度量算高度，
+     与有内容行不一致，line-height:1.7 下会显得空行偏大或偏小。min-height 锚定一致行高。 */
+  min-height: 1.7em;
+}
+/* 空行：Shiki 输出 <span class="line"></span>，无内容时浏览器可能塌陷或高度异常。
+   补一个零宽占位让行盒正常撑起，视觉与有内容行完全一致。 */
+.prose pre.shiki .line:empty::after {
+  content: '\200B';
 }
 .prose pre.shiki .line::before {
   content: counter(sh-line);

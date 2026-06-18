@@ -1,9 +1,9 @@
 # 设计与架构文档 (Design & Architecture)
 
-> 个人博客全栈应用 · 系统设计 v2
-> 技术栈：Next.js 15 · React 19 · Drizzle ORM · PostgreSQL · Tailwind CSS v4 · **Bun** · **Docker Compose**
+> 个人博客全栈应用 · 系统设计 v3
+> 技术栈：Next.js 16 · React 19 · Drizzle ORM · PostgreSQL 16 · Tailwind CSS v4 · shadcn/ui · Bun · Docker Compose
 >
-> v2 重大变更：运行时改 Bun、自托管 Docker、用户名/密码认证 + 引导初始化、新增插件与主题系统、SEO 强化。
+> 本文档如实描述 `blog/` 的实际实现。v3 相对历史 v2 的主要修正：纠正版本号（Next 15→16）、密码哈希库（Bun.password→bcryptjs）、内容渲染（MDX→marked/shiki/sanitize-html）、中间件文件（middleware.ts→proxy.ts）；移除代码中未实现的插件系统与主题系统相关章节。
 
 ---
 
@@ -15,11 +15,11 @@
 4. [数据模型设计](#4-数据模型设计)
 5. [认证与授权](#5-认证与授权)
 6. [引导初始化（Setup Wizard）](#6-引导初始化setup-wizard)
-7. [插件系统架构](#7-插件系统架构)
-8. [主题系统架构](#8-主题系统架构)
-9. [文件存储设计](#9-文件存储设计)
-10. [SEO 与搜索引擎收录](#10-seo-与搜索引擎收录)
-11. [缓存策略](#11-缓存策略)
+7. [内容渲染管线](#7-内容渲染管线)
+8. [文件存储设计](#8-文件存储设计)
+9. [SEO 与搜索引擎收录](#9-seo-与搜索引擎收录)
+10. [缓存策略](#10-缓存策略)
+11. [邮件通知](#11-邮件通知)
 12. [安全设计](#12-安全设计)
 13. [模块划分](#13-模块划分)
 14. [部署架构（Docker Compose）](#14-部署架构docker-compose)
@@ -30,21 +30,20 @@
 
 ### 1.1 产品定位
 
-可扩展的个人博客：博主单方面发布内容，访客匿名浏览与互动。核心价值是**记录与表达**，并通过**插件/主题系统**支持二次扩展与个性化外观。
+个人博客：博主单方面发布内容（文章 / 瞬间 / 相册 / 自定义页面），访客匿名浏览与互动（评论 / 留言 / 友邻申请）。核心价值是**记录与表达**，并通过 SSR + ISR 保障 SEO 收录与首屏性能。
 
 ### 1.2 用户角色
 
 | 角色 | 访问范围 | 认证方式 |
 |------|---------|---------|
-| **访客**（匿名） | 公开页面；可提交留言/友邻申请 | 无需登录 |
+| **访客**（匿名） | 公开页面；可提交留言/友邻申请/评论 | 无需登录 |
 | **管理员**（博主） | 全部公开页面 + 后台管理 | 用户名 + 密码（首次经引导页创建） |
 
 ### 1.3 设计原则
 
 - **Server-First**：默认 Server Component，交互处降级 Client Component
-- **类型安全贯穿**：DB schema → API → 组件，全链路 TypeScript
-- **可扩展优先**：核心功能精简，扩展能力通过插件 Hook 暴露
-- **主题与逻辑解耦**：内容数据结构固定，外观与布局由主题决定
+- **类型安全贯穿**：DB schema → Server Action/Function → 组件，全链路 TypeScript
+- **ISR + 按需失效**：公开内容页 SSR + revalidate，写操作 `revalidatePath` + Redis `invalidate` 双保险
 - **SEO 内建**：SSR + 结构化数据 + sitemap 从架构层保障收录
 
 ---
@@ -56,34 +55,24 @@
 | 模块 | 访客可见 | 访客可提交 | 管理员管理 | 存储 |
 |------|:-------:|:---------:|:---------:|:-------:|
 | **首页** | ✅ | - | - | 动态聚合 |
-| **日记** | ✅ | - | ✅ CRUD | DB |
+| **文章** | ✅ | - | ✅ CRUD | DB |
+| **瞬间** | ✅ | - | ✅ CRUD | DB |
 | **相册** | ✅ | - | ✅ CRUD+上传 | DB + 文件 |
 | **归档** | ✅ | - | 自动 | 派生 |
-| **分类** | ✅ | - | ✅ CRUD | DB |
-| **页面** | ✅ | - | ✅ CRUD | DB / MDX |
-| **关于我** | ✅ | - | ✅ 编辑 | DB |
+| **自定义页面** | ✅ | - | ✅ CRUD | DB |
+| **关于我** | ✅ | - | ✅ 编辑 | DB（页面表） |
+| **导航** | ✅ | - | ✅ CRUD | DB（独立 nav_item 表） |
 | **友邻** | ✅ | ✅ 申请 | ✅ 审核 | DB |
 | **留言本** | ✅ | ✅ 留言 | ✅ 审核 | DB |
+| **评论** | ✅ | ✅ 评论 | ✅ 审核 | DB（嵌套） |
 
-### 2.2 扩展能力（由架构提供，非内置功能）
-
-| 能力 | 提供方 | 说明 |
-|------|--------|------|
-| 自定义导航项 | 插件 Hook | `registerNavItems` |
-| 文章渲染增强 | 插件 Hook | `onRenderPost` |
-| 首页/侧边栏区块 | 插件 Hook | `registerWidgets` |
-| 自定义 API 路由 | 插件 Hook | `registerApiRoutes` |
-| 扩展数据字段 | 插件 Hook | `extendSchema` |
-| 外观/布局替换 | 主题 | token + 布局模板 |
-
-### 2.3 非功能需求
+### 2.2 非功能需求
 
 | 维度 | 目标 |
 |------|------|
-| 性能 | LCP < 2s；SSR 首屏直出 |
-| SEO | Google/Bing 可收录；结构化数据通过 Rich Results 测试 |
-| 可访问性 | WCAG 2.1 AA |
-| 可扩展 | 新增插件不改核心代码 |
+| 性能 | SSR 首屏直出；公开页 ISR 缓存 |
+| SEO | Google/Bing 可收录；文章页含 BlogPosting 结构化数据 |
+| 可访问性 | 语义化 HTML；焦点可见；reduced-motion 支持 |
 | 可移植 | Docker Compose 一键部署，数据可备份迁移 |
 
 ---
@@ -96,71 +85,67 @@
 ┌─────────────────────────────────────────────────────────┐
 │                      浏览器 / 爬虫                         │
 │  ┌──────────┐  ┌──────────┐  ┌───────────────────────┐ │
-│  │ React 19 │  │ Server   │  │ Server Components     │ │
-│  │ (交互层)  │  │ Actions  │◀─│ (SSR 渲染，含 SEO)    │ │
+│  │ Client   │  │ Server   │  │ Server Components     │ │
+│  │ Component│  │ Actions  │◀─│ (SSR 渲染，含 SEO)    │ │
+│  │ (交互层)  │  │ (写操作) │  │                       │ │
 │  └────┬─────┘  └────┬─────┘  └───────────┬───────────┘ │
 └───────┼─────────────┼────────────────────┼─────────────┘
-        │             │ (HTTP)              │
+        │             │ (RSC 协议/HTTP)      │
         ▼             ▼                     ▼
 ┌─────────────────────────────────────────────────────────┐
-│              Next.js 15 (App Router) · Bun 运行时        │
+│              Next.js 16 (App Router) · Bun 运行时         │
 │                                                          │
 │  ┌─────────────────────────────────────────────────┐    │
-│  │  Route Handlers (api/)                          │    │
-│  │  · /api/upload · /api/auth · /api/revalidate    │    │
-│  │  · + 插件注册的路由                              │    │
+│  │  Route Handlers (app/api/)                      │    │
+│  │  · /api/auth/login · /api/auth/logout           │    │
+│  │  · /api/setup · /api/upload · /api/view         │    │
+│  │  (后台写操作走 Server Actions，非 API 路由)       │    │
 │  └──────────────────────┬──────────────────────────┘    │
 │                          │                               │
-│  ┌─────────────────────────────────────────────────┐    │
-│  │  Plugin Engine (lib/plugins/)                   │    │
-│  │  · 编译时收集 hooks → 注入到各层                 │    │
-│  │  · 生命周期：onInit/onBuild/onRenderPost/...    │    │
-│  └──────────┬────────────────────────┬─────────────┘    │
-│             │                        │                   │
+│  ┌───────────────────────▼─────────────────────────┐    │
+│  │  proxy.ts (Next 16 中间件)                       │    │
+│  │  · 保护 /admin/* 与 /api/admin/*                │    │
+│  └──────────────────────┬──────────────────────────┘    │
+│                          │                               │
 │  ┌──────────▼─────────┐  ┌──────────▼──────────┐        │
-│  │  Service / Data    │  │  Auth               │        │
-│  │  (Drizzle + PG)    │  │  · 用户名密码       │        │
-│  │  · + 插件扩展字段  │  │  · bcrypt 哈希      │        │
-│  └──────────┬─────────┘  │  · session cookie   │        │
-│             │            └─────────────────────┘        │
-│  ┌──────────▼──────────────────────────────────┐        │
-│  │  Theme Engine (lib/theme/)                  │        │
-│  │  · 读取当前主题的 tokens + layouts          │        │
-│  │  · 渲染时注入设计变量                        │        │
-│  └──────────────────────────────────────────────┘        │
-│                                                          │
-│  ┌──────────────────────────────────────────────┐        │
-│  │  Storage: ./data/uploads (持久卷)            │        │
-│  └──────────────────────────────────────────────┘        │
+│  │  Data Layer        │  │  Auth               │        │
+│  │  (Drizzle + PG)    │  │  · 用户名/密码       │        │
+│  │  · queries/ (读)   │  │  · bcryptjs 哈希     │        │
+│  │  · actions/ (写)   │  │  · DB session cookie │        │
+│  └──────────┬─────────┘  └─────────────────────┘        │
+│             │                                            │
+│  ┌──────────▼──────────┐  ┌──────────────────────┐      │
+│  │  Cache (Redis 可选) │  │  Storage: uploads    │      │
+│  │  · cache-aside      │  │  /app/data/uploads   │      │
+│  │  · 降级直连 DB      │  │  (持久卷)            │      │
+│  └─────────────────────┘  └──────────────────────┘      │
 └─────────────────────────────────────────────────────────┘
         │
         ▼
-┌───────────────────┐
-│  PostgreSQL 16    │  (Docker 容器，同 compose)
-└───────────────────┘
+┌───────────────────┐  ┌──────────────┐
+│  PostgreSQL 16    │  │  Redis 7     │  (Docker 容器，同 compose)
+└───────────────────┘  └──────────────┘
 ```
 
 ### 3.2 分层职责
 
 | 层 | 位置 | 职责 | 规则 |
 |----|------|------|------|
-| **表现层** | `app/*/page.tsx`, `components/` | 渲染、交互 | 不直连 DB |
-| **主题层** | `themes/<name>/` | 设计 token + 布局模板 | 不含业务逻辑 |
-| **插件层** | `lib/plugins/`, `plugins/*` | 扩展能力 | 通过 Hook 注入，不改核心 |
-| **接口层** | `app/api/*/route.ts` | HTTP 端点 | 仅传输，无业务 |
-| **服务层** | `lib/services/` | 业务编排 | 编排 data + 外部 |
-| **数据层** | `lib/db/` | CRUD | 纯数据，无 HTTP |
+| **表现层** | `app/*/page.tsx`, `components/` | 渲染、交互 | 不直连 DB（调 queries/actions） |
+| **接口层** | `app/api/*/route.ts`, `lib/actions/` | HTTP 端点 / Server Actions | 鉴权 + 校验 + 编排 |
+| **数据层** | `lib/db/queries/`（读）, `lib/db/schema.ts` | CRUD | 纯数据访问 |
+| **基础设施** | `lib/auth.ts`, `lib/cache.ts`, `lib/redis.ts`, `lib/upload.ts`, `lib/notifications.ts` | 横切能力 | 可独立测试 |
+
+> 注：项目未设独立的 `lib/services/` 服务层。业务编排直接在 Server Actions 内完成（鉴权 → zod 校验 → DB 写 → revalidatePath/invalidate → setFlash → redirect）。
 
 ### 3.3 渲染策略（SEO 友好）
 
 | 页面 | 渲染 | 理由 |
 |------|------|------|
-| 公开内容页（日记/相册/归档/页面） | **SSR**（按需 + 缓存） | 自托管无缓存成本，SSR 利于爬虫即时拿到完整 HTML |
-| 日记详情 | SSR + `generateStaticParams` 预生成 | 已发布内容预渲染，兼顾性能与收录 |
-| 留言本、友邻 | SSR（动态） | 实时提交，需最新 |
+| 公开内容页（文章/相册/归档/页面） | **SSR + ISR**（`revalidate`） | 自托管无缓存成本，SSR 利于爬虫即时拿到完整 HTML |
+| 文章详情 | SSG `generateStaticParams` + ISR | 已发布内容预渲染，兼顾性能与收录 |
+| 留言本、友邻、瞬间 | SSR（动态） | 实时提交，需最新 |
 | 后台 | SSR + 认证守卫 | 个人化 |
-
-> 爬虫访问时返回完整 SSR HTML（非客户端水合后的空壳），这是收录关键。
 
 ---
 
@@ -171,234 +156,38 @@
 ```
 ┌─────────┐    ┌──────────┐    ┌──────────────┐    ┌─────────────┐
 │ users   │    │ sessions │    │  posts       │    │ categories  │
-│(管理员) │    │ (会话)   │    │  (日记)      │    │ (分类)      │
+│(管理员) │    │ (会话)   │    │  (文章)      │    │ (分类)      │
 └─────────┘    └──────────┘    └──────┬───────┘    └──────┬──────┘
                                       │ N:M               │ N:M
                                 ┌─────┴──────┐     ┌───────┴──────┐
                                 │ post_tags  │     │post_category │
-                                │ post_meta  │     └──────────────┘
-                                └────────────┘
+                                └────────────┘     └──────────────┘
    ┌──────────┐  ┌────────┐  ┌──────────┐  ┌──────────────┐  ┌──────────┐
    │ albums   │─1│photos  │  │ pages    │  │friends       │  │friend_   │
    │(相册)    │N│(照片)  │  │(自定义页)│  │(友邻)        │  │requests  │
    └──────────┘  └────────┘  └──────────┘  └──────────────┘  └──────────┘
-   ┌──────────────────┐  ┌──────────────┐  ┌──────────────┐
-   │guestbook_        │  │site_settings │  │ plugin_      │
-   │messages(留言)    │  │(站点设置)    │  │ storage(插件)│
-   └──────────────────┘  └──────────────┘  └──────────────┘
+   ┌──────────────────┐  ┌──────────────┐  ┌──────────┐  ┌────────────┐
+   │guestbook_        │  │site_settings │  │ moments  │  │ nav_items  │
+   │messages(留言)    │  │(单行配置)    │  │(瞬间)    │  │(导航项)    │
+   └──────────────────┘  └──────────────┘  └──────────┘  └────────────┘
+                          ┌──────────────┐
+                          │password_reset│  (表已建，路由未实现)
+                          └──────────────┘
 ```
 
-### 4.2 核心 Schema
+### 4.2 Schema 要点
 
-```typescript
-// src/lib/db/schema.ts
-import {
-  pgTable, uuid, text, timestamp, integer, boolean,
-  varchar, jsonb, pgEnum, index, uniqueIndex, serial,
-} from 'drizzle-orm/pg-core'
+完整定义见 `src/lib/db/schema.ts`（约 300 行）。核心表：
 
-// ==================== 用户与会话 ====================
+- **认证**：`user`（id/username/email/passwordHash/role）、`session`（token + expiresAt）、`password_reset`（token，表已建但暂无对应路由）
+- **内容**：`post`（含 SEO 字段 seoTitle/seoDescription/canonicalUrl + viewCount + isPinned）、`album` + `photo`、`page`、`moment`（含 images jsonb）
+- **分类**：`category`、`tag`，通过 `post_category`、`post_tag` 多对多关联
+- **互动**：`comment`（嵌套，parentId 自引用 + isAdmin 标记）、`guestbook_message`、`friend`、`friend_request`
+- **系统**：`nav_item`（独立表，type=page 关联 pages / type=custom 自定义链接，与页面解耦）、`site_setting`（单行表，id=1）
 
-export const users = pgTable('user', {
-  id: uuid('id').defaultRandom().primaryKey(),
-  username: varchar('username', { length: 50 }).notNull().unique(),   // 登录名
-  email: varchar('email', { length: 100 }).notNull().unique(),
-  passwordHash: text('password_hash').notNull(),                       // bcrypt
-  name: varchar('name', { length: 100 }),                              // 显示名
-  avatar: text('avatar'),
-  bio: text('bio'),
-  role: varchar('role', { length: 20 }).default('admin').notNull(),   // 'admin'
-  emailVerifiedAt: timestamp('email_verified_at', { withTimezone: true }),
-  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
-})
+**枚举**：`post_status`（draft/published/archived）、`moderation_status`（pending/approved/rejected）。
 
-export const sessions = pgTable('session', {
-  id: uuid('id').defaultRandom().primaryKey(),
-  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
-  token: varchar('token', { length: 64 }).notNull().unique(),          // 随机 token，存 cookie
-  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
-  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
-}, (t) => ({
-  tokenIdx: uniqueIndex('session_token_idx').on(t.token),
-  userIdx: index('session_user_idx').on(t.userId),
-}))
-
-// 密码重置令牌（邮箱找回密码用）
-export const passwordResets = pgTable('password_reset', {
-  id: uuid('id').defaultRandom().primaryKey(),
-  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
-  token: varchar('token', { length: 64 }).notNull().unique(),
-  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
-  usedAt: timestamp('used_at', { withTimezone: true }),
-  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
-})
-
-// ==================== 内容：日记 ====================
-
-export const postStatusEnum = pgEnum('post_status', ['draft', 'published', 'archived'])
-
-export const posts = pgTable('post', {
-  id: uuid('id').defaultRandom().primaryKey(),
-  title: varchar('title', { length: 200 }).notNull(),
-  slug: varchar('slug', { length: 200 }).notNull().unique(),
-  excerpt: text('excerpt'),
-  content: text('content').notNull(),                       // MDX
-  coverImage: text('cover_image'),
-  status: postStatusEnum('status').default('draft').notNull(),
-  isPinned: boolean('is_pinned').default(false).notNull(),
-  viewCount: integer('view_count').default(0).notNull(),
-  // SEO 字段
-  seoTitle: varchar('seo_title', { length: 200 }),
-  seoDescription: varchar('seo_description', { length: 300 }),
-  canonicalUrl: text('canonical_url'),
-  publishedAt: timestamp('published_at', { withTimezone: true }),
-  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
-  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
-}, (t) => ({
-  statusIdx: index('post_status_idx').on(t.status),
-  publishedIdx: index('post_published_idx').on(t.publishedAt),
-  slugIdx: uniqueIndex('post_slug_idx').on(t.slug),
-}))
-
-// ==================== 分类与标签 ====================
-
-export const categories = pgTable('category', {
-  id: uuid('id').defaultRandom().primaryKey(),
-  name: varchar('name', { length: 50 }).notNull(),
-  slug: varchar('slug', { length: 50 }).notNull().unique(),
-  description: text('description'),
-  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
-})
-
-export const tags = pgTable('tag', {
-  id: uuid('id').defaultRandom().primaryKey(),
-  name: varchar('name', { length: 50 }).notNull(),
-  slug: varchar('slug', { length: 50 }).notNull().unique(),
-})
-
-export const postCategories = pgTable('post_category', {
-  postId: uuid('post_id').notNull().references(() => posts.id, { onDelete: 'cascade' }),
-  categoryId: uuid('category_id').notNull().references(() => categories.id, { onDelete: 'cascade' }),
-}, (t) => ({ pk: uniqueIndex('post_category_pk').on(t.postId, t.categoryId) }))
-
-export const postTags = pgTable('post_tag', {
-  postId: uuid('post_id').notNull().references(() => posts.id, { onDelete: 'cascade' }),
-  tagId: uuid('tag_id').notNull().references(() => tags.id, { onDelete: 'cascade' }),
-}, (t) => ({ pk: uniqueIndex('post_tag_pk').on(t.postId, t.tagId) }))
-
-// ==================== 相册 ====================
-
-export const albums = pgTable('album', {
-  id: uuid('id').defaultRandom().primaryKey(),
-  title: varchar('title', { length: 200 }).notNull(),
-  description: text('description'),
-  coverPhotoId: uuid('cover_photo_id'),
-  status: postStatusEnum('status').default('draft').notNull(),
-  publishedAt: timestamp('published_at', { withTimezone: true }),
-  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
-  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
-})
-
-export const photos = pgTable('photo', {
-  id: uuid('id').defaultRandom().primaryKey(),
-  albumId: uuid('album_id').notNull().references(() => albums.id, { onDelete: 'cascade' }),
-  url: text('url').notNull(),
-  thumbnailUrl: text('thumbnail_url'),
-  width: integer('width'),
-  height: integer('height'),
-  caption: text('caption'),
-  sortOrder: integer('sort_order').default(0).notNull(),
-  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
-}, (t) => ({ albumIdx: index('photo_album_idx').on(t.albumId) }))
-
-// ==================== 自定义页面 ====================
-
-export const pages = pgTable('page', {
-  id: uuid('id').defaultRandom().primaryKey(),
-  title: varchar('title', { length: 200 }).notNull(),
-  slug: varchar('slug', { length: 200 }).notNull().unique(),
-  content: text('content').notNull(),
-  status: postStatusEnum('status').default('draft').notNull(),
-  showInNav: boolean('show_in_nav').default(false).notNull(),
-  sortOrder: integer('sort_order').default(0).notNull(),
-  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
-  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
-})
-
-// ==================== 互动：留言本 ====================
-
-export const moderationStatusEnum = pgEnum('moderation_status', ['pending', 'approved', 'rejected'])
-
-export const guestbookMessages = pgTable('guestbook_message', {
-  id: uuid('id').defaultRandom().primaryKey(),
-  nickname: varchar('nickname', { length: 50 }).notNull(),
-  email: varchar('email', { length: 100 }),
-  content: text('content').notNull(),
-  status: moderationStatusEnum('status').default('pending').notNull(),
-  ipHash: varchar('ip_hash', { length: 64 }),
-  userAgent: text('user_agent'),
-  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
-}, (t) => ({
-  statusIdx: index('guestbook_status_idx').on(t.status),
-  createdIdx: index('guestbook_created_idx').on(t.createdAt),
-}))
-
-// ==================== 互动：友邻 ====================
-
-export const friends = pgTable('friend', {
-  id: uuid('id').defaultRandom().primaryKey(),
-  name: varchar('name', { length: 100 }).notNull(),
-  url: text('url').notNull(),
-  avatar: text('avatar'),
-  description: text('description'),
-  sortOrder: integer('sort_order').default(0).notNull(),
-  isVisible: boolean('is_visible').default(true).notNull(),
-  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
-})
-
-export const friendRequests = pgTable('friend_request', {
-  id: uuid('id').defaultRandom().primaryKey(),
-  name: varchar('name', { length: 100 }).notNull(),
-  url: text('url').notNull(),
-  avatar: text('avatar'),
-  description: text('description'),
-  email: varchar('email', { length: 100 }),
-  status: moderationStatusEnum('status').default('pending').notNull(),
-  ipHash: varchar('ip_hash', { length: 64 }),
-  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
-})
-
-// ==================== 站点设置（单行）====================
-
-export const siteSettings = pgTable('site_setting', {
-  id: integer('id').primaryKey().default(1),
-  siteName: varchar('site_name', { length: 100 }).notNull(),
-  siteDescription: text('site_description'),
-  authorName: varchar('author_name', { length: 100 }),
-  authorBio: text('author_bio'),
-  authorAvatar: text('author_avatar'),
-  socialLinks: jsonb('social_links'),
-  footerText: text('footer_text'),
-  // SEO 全局
-  seoKeywords: text('seo_keywords'),
-  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
-})
-
-// ==================== 插件存储（KV，供插件存配置/状态）====================
-
-export const pluginStorage = pgTable('plugin_storage', {
-  id: serial('id').primaryKey(),
-  pluginName: varchar('plugin_name', { length: 100 }).notNull(),
-  key: varchar('key', { length: 200 }).notNull(),
-  value: jsonb('value'),
-  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
-  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
-}, (t) => ({
-  pluginKeyIdx: uniqueIndex('plugin_storage_key_idx').on(t.pluginName, t.key),
-}))
-```
-
-> 插件若需扩展**表结构**（新增字段而非新表），通过 `extendSchema` Hook 在构建期合并到主 schema，详见 [插件开发文档](../plugins/PLUGIN_DEV.md)。
+> 索引：posts 按 status/publishedAt/slug 建；评论按 postId/parentId/status；session 按 token 唯一索引。
 
 ---
 
@@ -408,39 +197,22 @@ export const pluginStorage = pgTable('plugin_storage', {
 
 ```
 登录流程：
-  POST /login { username, password }
-    → 查 user 表 by username
-    → Bun.password.verify(明文, user.passwordHash)  // bcrypt
-    → 通过：创建 session，写 HttpOnly cookie
-    → 失败：返回错误，不泄露具体原因
+  POST /api/auth/login { username, password, website? }   (website 为 honeypot)
+    → 按 username 查 user 表
+    → bcrypt.compare(明文, user.passwordHash)
+    → 通过：createSession（DB 存 token + 写 HttpOnly cookie）
+    → 失败：统一返回「用户名或密码错误」（不区分，防枚举）
 ```
 
-- **密码哈希**：`Bun.password.hash(plain, { algorithm: 'bcrypt', cost: 10 })`，Bun 原生支持
-- **Session**：DB 存储（`sessions` 表），cookie 存随机 token，HttpOnly + Secure + SameSite=Lax
-- **过期**：默认 7 天，可续期
+- **密码哈希**：`bcryptjs`，cost = 10（`hashPassword` / `verifyPassword` in `src/lib/auth.ts`）。选用 bcryptjs 而非 `Bun.password`，以兼容不同运行时（Node/Bun）。
+- **Session**：DB 存储（`sessions` 表），token 为 `crypto.randomBytes(32).toString('hex')`（64 字符），cookie `httpOnly + secure(prod) + sameSite=lax`，有效期 7 天。
+- **校验**：`getCurrentUser()` 查 sessions join users，`gt(sessions.expiresAt, now)` 过滤过期会话。
 
 ### 5.2 权限守卫
 
 ```typescript
 // src/lib/auth.ts
-import { cookies } from 'next/headers'
-import { db } from '@/lib/db'
-import { sessions, users } from '@/lib/db/schema'
-import { eq, and, gt } from 'drizzle-orm'
-
-export async function getCurrentUser() {
-  const token = cookies().get('session')?.value
-  if (!token) return null
-  const [row] = await db
-    .select({ user: users, session: sessions })
-    .from(sessions)
-    .innerJoin(users, eq(sessions.userId, users.id))
-    .where(and(eq(sessions.token, token), gt(sessions.expiresAt, new Date())))
-    .limit(1)
-  return row?.user ?? null
-}
-
-export async function requireAdmin() {
+export async function requireAdmin(): Promise<CurrentUser> {
   const user = await getCurrentUser()
   if (!user || user.role !== 'admin') {
     redirect('/login')
@@ -449,31 +221,25 @@ export async function requireAdmin() {
 }
 ```
 
-### 5.3 中间件保护后台
+所有后台 Server Action 首行调用 `await requireAdmin()`。
+
+### 5.3 边界路由保护（proxy.ts）
+
+Next.js 16 用 `proxy.ts` 替代 `middleware.ts`（见 `src/proxy.ts`）。仅做轻量边界保护：
 
 ```typescript
-// src/middleware.ts
-import { NextResponse } from 'next/server'
-import type { NextRequest } from 'next/server'
-
-const PROTECTED = ['/admin', '/api/admin']
-
-export async function middleware(req: NextRequest) {
-  const isProtected = PROTECTED.some(p => req.nextUrl.pathname.startsWith(p))
-  if (!isProtected) return NextResponse.next()
-
-  const token = req.cookies.get('session')?.value
-  if (!token) return NextResponse.redirect(new URL('/login', req.url))
-
-  // 校验 session 有效性（查 DB，轻量）
-  const valid = await verifySession(token)
-  if (!valid) return NextResponse.redirect(new URL('/login', req.url))
-
+// src/proxy.ts —— 仅保护 /admin/* 与 /api/admin/*（注：api/admin/ 当前为空，写操作走 Server Actions）
+export function proxy(req: NextRequest) {
+  const { pathname } = req.nextUrl
+  if (pathname.startsWith('/admin') || pathname.startsWith('/api/admin')) {
+    const token = req.cookies.get('session')?.value
+    if (!token) return NextResponse.redirect(/* → /login?redirect=... */)
+  }
   return NextResponse.next()
 }
-
-export const config = { matcher: ['/admin/:path*', '/api/admin/:path*'] }
 ```
+
+> 注意：proxy.ts **只检查 cookie 是否存在**，不查 DB 校验有效性（避免每个请求查库）。真正的鉴权在各 Server Action / Route Handler 内用 `requireAdmin()` / `getCurrentUser()` 完成。这是一种"双层防御"：proxy 挡无 cookie 的请求，业务层校验真实身份。
 
 ---
 
@@ -482,270 +248,149 @@ export const config = { matcher: ['/admin/:path*', '/api/admin/:path*'] }
 ### 6.1 流程
 
 ```
-应用首次启动 / 数据库迁移后
+数据库迁移后 user 表为空
        │
        ▼
-每次请求检查：user 表是否有记录？
+POST /api/setup（仅在 isSetupRequired() 为真时可访问）
        │
-       ├── 有 → 正常运行
+       ▼
+校验 zod（siteName/username/email/password/confirmPassword + honeypot）
        │
-       └── 无 → 除 /setup 和 /api/setup 外，所有路由重定向到 /setup
-                │
-                ▼
-          /setup 引导页（多步表单）：
-            步骤 1：站点信息（站名、描述、博主昵称）
-            步骤 2：管理员账号（用户名、邮箱、密码、确认密码）
-            步骤 3：（可选）基础配置（时区、语言）
-                │
-                ▼
-          POST /api/setup
-            → 校验 user 表仍为空（防重放）
-            → bcrypt 哈希密码
-            → 创建 admin user + 写 site_settings
-            → 创建 session 自动登录
-            → 重定向 /admin
+       ▼
+bcryptjs 哈希密码 → 创建 admin user + 写 site_settings(id=1) → createSession 自动登录
+       │
+       ▼
+revalidatePath('/', 'layout') → 跳转 /admin
 ```
 
 ### 6.2 实现要点
 
-- **安全前提**：`/setup` 和 `/api/setup` 必须**校验数据库无管理员**才允许执行，否则 403。防止部署后被恶意访问重置
-- 引导页是公开页面（无需认证，因为还没有账号）
-- 完成 setup 后建议在环境变量加 `SETUP_COMPLETED=true` 作为双保险（可选）
-- middleware 中加入：若 `isSetupRequired()` 为真，除白名单路由外全部 302 到 `/setup`
-
-```typescript
-// src/lib/setup.ts
-import { db } from '@/lib/db'
-import { users } from '@/lib/db/schema'
-
-export async function isSetupRequired() {
-  if (process.env.SETUP_COMPLETED === 'true') return false
-  const [u] = await db.select({ id: users.id }).from(users).limit(1)
-  return !u
-}
-```
+- **`isSetupRequired()`**（`src/lib/setup.ts`）：环境变量双保险（`SETUP_COMPLETED=true` 直接返回 false）+ 内存缓存（5 分钟 TTL）+ 查 user 表 count。
+- **防重放**：`/api/setup` 内再次校验 user 表为空，否则 403 `SETUP_ALREADY_DONE`。
+- **首次访问体验**：未完成初始化时，根页面布局会引导用户到 `/setup`。
 
 ---
 
-## 7. 插件系统架构
+## 7. 内容渲染管线
 
-### 7.1 模型：编译时集成
-
-```
-plugins.config.ts          # 根配置：注册启用的插件
-  ├─ import 插件包
-  └─ 导出 plugins 数组
-        │
-        ▼
-构建期 (lib/plugins/loader.ts)
-  ├─ 收集每个插件的 hooks
-  ├─ 合并到全局 Hook 注册表
-  ├─ 合并插件扩展的 schema（extendSchema）
-  └─ 生成类型（可选 .d.ts）
-        │
-        ▼
-运行期 (lib/plugins/runtime.ts)
-  ├─ onInit：应用启动时调用
-  ├─ 渲染时按需调用各 hook（onRenderPost 等）
-  └─ API 路由按注册表分发
-```
-
-### 7.2 插件结构
+后台使用 wangEditor 富文本编辑器输出 HTML；为兼容历史 Markdown 存量，渲染层做格式自动判定（`src/lib/render.ts`）：
 
 ```
-plugins/my-plugin/             # 或 npm 包 @blog/plugin-xxx
-  ├─ plugin.config.ts          # 插件清单（名/版本/依赖）
-  ├─ index.ts                  # 入口：导出 hooks
-  ├─ components/               # 可注入的 UI 组件
-  ├─ server/                   # 服务端逻辑（API handler、extendSchema）
-  └─ README.md                 # 说明
+内容存储 (text)
+    │
+    ├─ looksLikeHtml()  ──是──→ 原样 HTML
+    │                              │
+    └─ 否 → marked() 解析 ─────────┤
+                                   ▼
+                    sanitize-html(SANITIZE_OPTIONS)  ← 消毒，防 XSS
+                                   │
+                                   ▼
+                    unified 管道: rehype-parse → rehype-shiki → rehype-stringify
+                    (Shiki 单主题 dracula 高亮 <pre><code>)
+                                   │
+                                   ▼
+                            安全 HTML
 ```
 
-### 7.3 Hook API 一览
+**安全设计**（`SANITIZE_OPTIONS`）：
+- 白名单标签（p/h/strong/a/img/table/video 等）+ 白名单属性
+- `allowedStyles` 用正则限制 color/font-size/font-family 等，防 CSS 注入（`url()`/`expression()`）
+- `a` 标签强制 `target=_blank rel=noopener noreferrer`
+- `allowedSchemes` 仅 http/https/mailto
 
-| Hook | 调用时机 | 用途 | 位置 |
-|------|---------|------|------|
-| `onInit` | 应用启动 | 初始化数据、注册定时任务 | server |
-| `onBuild` | 构建期 | 生成静态资源、校验配置 | build |
-| `extendSchema` | 构建期 | 扩展 DB schema（加字段） | build |
-| `registerApiRoutes` | 启动期 | 注册 `/api/plugin/<name>/*` 路由 | server |
-| `registerNavItems` | 渲染期 | 往导航加菜单项 | both |
-| `registerWidgets` | 渲染期 | 往首页/侧边栏区块加组件 | both |
-| `onRenderPost` | 渲染日记时 | 改写/增强文章内容 | server |
-| `onUserCreated` | 用户创建后 | 发欢迎邮件等 | server |
-| `onGuestbookSubmit` | 留言提交后 | 反垃圾、通知 | server |
-
-> 完整 Hook 签名与示例见 [插件开发文档](../plugins/PLUGIN_DEV.md)。
-
-### 7.4 插件注册示例
-
-```typescript
-// plugins.config.ts
-import type { PluginConfig } from './src/lib/plugins/types'
-import seoPlugin from './plugins/seo-plus'
-import commentPlugin from '@blog/plugin-comments'
-
-export default [
-  seoPlugin,
-  commentPlugin,
-] satisfies PluginConfig[]
-```
-
-### 7.5 插件存储
-
-插件需要持久化配置/状态时，使用 `plugin_storage` 表（KV 模式），而非各自建表：
-
-```typescript
-import { pluginStore } from '@/lib/plugins/store'
-await pluginStore.set('my-plugin', 'apiKey', 'xxx')
-const key = await pluginStore.get('my-plugin', 'apiKey')
-```
-
-需要扩展**结构化数据**时才用 `extendSchema` 加字段。
+评论、留言正文同样经此管线消毒。
 
 ---
 
-## 8. 主题系统架构
-
-### 8.1 模型：样式 + 布局主题
-
-主题提供三样东西：**设计 token**（色/字/间距）、**布局模板**（Header/Footer/列表/详情骨架）、**可选组件覆盖**。换主题不改数据结构。
-
-### 8.2 主题结构
+## 8. 文件存储设计
 
 ```
-themes/
-  └─ inkstone/                   # 默认主题
-     ├─ theme.config.ts          # 元信息：name/author/version/extends
-     ├─ tokens.css               # @theme 变量（色/字/间距/圆角/动效）
-     ├─ layouts/
-     │   ├─ Header.tsx
-     │   ├─ Footer.tsx
-     │   ├─ PostLayout.tsx       # 日记详情布局
-     │   ├─ PostListLayout.tsx
-     │   ├─ GalleryLayout.tsx
-     │   └─ ArchiveLayout.tsx
-     └─ components/              # 可选：覆盖默认组件
-        └─ PostCard.tsx
+POST /api/upload（需 admin）
+  → 校验：类型白名单(jpg/png/webp/gif) + 大小(≤ MAX_UPLOAD_SIZE_MB, 默认5)
+  → sharp 解码（隐式 magic number 校验：非图片会抛错）
+  → 生成原图（resize ≤1920px, jpeg q85）+ 缩略图（400px, q75）
+  → 写 {UPLOAD_DIR}/{yyyy}/{mm}/{timestamp}-{rand8}.jpg + -thumb.jpg
+  → 返回 { url, thumbUrl, width, height }
 ```
 
-### 8.3 主题加载
-
-```typescript
-// src/lib/theme/index.ts
-import { resolvedTheme } from '@/themes.config'  // 当前启用主题
-
-export const theme = resolvedTheme
-// 组件中：import { PostLayout } from '@/lib/theme'
-// → 解析到 themes/<current>/layouts/PostLayout.tsx
-```
-
-```typescript
-// themes.config.ts（根配置）
-import inkstone from './themes/inkstone/theme.config'
-export const currentTheme = 'inkstone'
-export const resolvedTheme = inkstone
-```
-
-### 8.4 主题继承
-
-主题可声明 `extends: 'parent-theme'`，仅覆盖部分 token/layout，其余继承父主题。便于做"子主题"。
-
-```typescript
-// themes/dark-ink/theme.config.ts
-import inkstone from '../inkstone/theme.config'
-export default {
-  ...inkstone,
-  name: 'dark-ink',
-  extends: 'inkstone',
-  tokens: './tokens.css',   // 只覆盖配色
-}
-```
-
-> 完整 token 清单与布局契约见 [主题开发文档](../themes/THEME_DEV.md)。
+- **UPLOAD_DIR**：开发默认 `./public/uploads`（可直接静态访问），生产 `/app/data/uploads`（Docker 持久卷）。
+- **路径处理**（`src/lib/upload.ts`）：`path.isAbsolute()` 判断——生产用绝对路径时不能再 `path.join` 到 cwd 下（会变成 `/app/app/data/uploads`，写到卷外 nginx 找不到）。
+- **nginx 直出**：生产 `/uploads/` 由 nginx `alias` 到上传卷，`expires 1y immutable`，不经 Node 处理。
 
 ---
 
-## 9. 文件存储设计
+## 9. SEO 与搜索引擎收录
 
-### 9.1 本地存储 + Docker 持久卷
-
-```
-上传 → /api/upload
-  → 校验（类型 jpg/png/webp/gif，≤5MB）
-  → sharp 生成原图（≤1920px）+ 缩略图（400px）
-  → 写入 /app/data/uploads/{yyyy}/{mm}/{name}.jpg
-  → 返回 URL（经 /uploads/ 静态服务或 Nginx 直出）
-```
-
-Docker 中挂载持久卷到 `/app/data/uploads`，宿主机备份该目录即可。
-
-### 9.2 缩略图
-
-用 `sharp` 处理（Bun 兼容）。上传时同步生成，URL 形如 `/uploads/2026/06/xxx-thumb.jpg`。
-
----
-
-## 10. SEO 与搜索引擎收录
-
-### 10.1 技术手段
+### 9.1 技术手段
 
 | 手段 | 实现 |
 |------|------|
-| **SSR 全量直出** | 公开页用 Server Component，爬虫拿到完整 HTML（非空壳） |
-| **Metadata API** | 每页 `generateMetadata` 生成 title/description/OG/Twitter |
-| **JSON-LD 结构化数据** | BlogPosting / Person / WebSite / BreadcrumbList / CollectionPage |
-| **sitemap.xml** | 动态生成，含日记/相册/页面/分类，自动更新 |
-| **robots.txt** | 允许全部公开路径，禁 `/admin`，声明 sitemap |
-| **canonical** | 每篇日记 `<link rel="canonical">` 防重复内容 |
-| **语义化 HTML** | `<article><nav><main><time>` 等 |
-| **Open Graph** | 每篇含 og:image（自动生成或上传的封面） |
-| **加载性能** | SSR + 图片懒加载 + 字体子集 → LCP 优化利于排名 |
+| **SSR 全量直出** | 公开页用 Server Component，爬虫拿到完整 HTML |
+| **Metadata API** | `generateMetadata` 生成 title/description/OG/Twitter（layout 根 + 文章/相册/自定义页） |
+| **JSON-LD** | 文章详情页注入 `BlogPosting`（headline/datePublished/dateModified/image/mainEntityOfPage） |
+| **sitemap.xml** | `app/sitemap.ts`，`force-dynamic`，含 8 静态路由 + 文章/相册/页面动态路由，base=APP_URL |
+| **robots.txt** | `app/robots.ts`，allow /，disallow /admin /api /login /setup，声明 sitemap |
+| **canonical** | 文章页 `<link rel="canonical">` 防重复内容 |
+| **ISR** | `revalidate` 配置（首页 3600s、相册/友邻 3600s、留言 60s、瞬间 600s） |
+| **generateStaticParams** | 文章详情预生成已发布文章（≤1000），兼顾 SSG 性能与收录 |
 
-### 10.2 JSON-LD 示例
+### 9.2 收录提交流程（部署后手动）
 
-```tsx
-// 日记详情页注入
-<script type="application/ld+json" dangerouslySetInnerHTML={{
-  __html: JSON.stringify({
-    '@context': 'https://schema.org',
-    '@type': 'BlogPosting',
-    headline: post.title,
-    datePublished: post.publishedAt,
-    dateModified: post.updatedAt,
-    author: { '@type': 'Person', name: settings.authorName },
-    image: post.coverImage,
-    description: post.excerpt,
-    mainEntityOfPage: { '@type': 'WebPage', '@id': canonicalUrl },
-  })
-}} />
-```
+1. 绑定域名 + HTTPS（nginx + Let's Encrypt）
+2. 访问 `https://域名/sitemap.xml` 确认可访问
+3. 提交到 [Google Search Console](https://search.google.com/search-console)
+4. 提交到 [Bing Webmaster Tools](https://www.bing.com/webmasters)
+5. （国内）提交到百度搜索资源平台
+6. 用 [Rich Results Test](https://search.google.com/test/rich-results) 验证文章结构化数据
 
-### 10.3 收录提交流程（部署后手动）
-
-1. 绑定域名 + HTTPS（Nginx + Let's Encrypt）
-2. 生成并提交 `sitemap.xml` 到 [Google Search Console](https://search.google.com/search-console)
-3. 提交到 [Bing Webmaster Tools](https://www.bing.com/webmasters)
-4. （国内）提交到百度搜索资源平台
-5. 用 [Rich Results Test](https://search.google.com/test/rich-results) 验证结构化数据
-6. 后续观察索引状态
-
-> 详细步骤见 [步骤文档](../guide/STEPS.md) 阶段九/十。
+> ⚠️ 上线前必须将 `APP_URL` 改为真实域名，否则 sitemap/canonical/OG/邮件链接全是 localhost。
 
 ---
 
-## 11. 缓存策略
+## 10. 缓存策略
 
-自托管下缓存成本可控，但仍用缓存减负：
+自托管下用缓存减负，但**全链路可降级**（Redis 未配置时直接查 DB，业务不中断）。
+
+### 10.1 应用层缓存（`src/lib/cache.ts`）
+
+cache-aside + 按标签批量失效：
+
+- `cache<T>(key, tags, producer, ttl?)`：读先查 Redis，未命中走 producer 回填。TTL 默认读 `REDIS_CACHE_TTL`（300s）。
+- `invalidate(...tags)`：按标签删键。每个 key 写入时通过 `sadd` 加入到对应标签集合，失效时 `smembers` + `del`。
+- **Date 安全序列化**：`withDateMarkers` 递归把 Date 转成 `{$date: iso}` 再 stringify（因 `JSON.stringify` replacer 在 `toJSON` 之后执行，无法识别 Date），`dateReviver` 还原。
+- **降级**：`redis` 为 null 或任何 Redis 操作抛错，均回退直连 DB。
+
+### 10.2 缓存层总览
 
 | 层 | 机制 | TTL | 失效 |
 |----|------|-----|------|
-| 页面 | Next.js `revalidate` 或全 SSR | 5-60 分钟 | `revalidatePath` |
-| 数据查询 | `unstable_cache` + tag | 5 分钟 | `revalidateTag` |
-| 静态资源 | Nginx 强缓存 | 1 年 | 文件名哈希 |
-| 图片 | Nginx 缓存 | 1 年 | URL 含时间戳 |
+| 页面 | Next.js `revalidate` | 60–3600s（按页） | `revalidatePath` |
+| 数据查询 | Redis cache-aside（tag） | 300s | `invalidate(...tags)` |
+| 静态资源 | nginx 强缓存 | 1 年 | 文件名/路径 |
+| 图片 | nginx | 1 年 immutable | URL 含时间戳 |
 
-内容变更时主动失效（发布日记 → revalidate 首页/列表/归档）。
+内容变更时，Server Action 同时调用 `revalidatePath`（Next 层）+ `invalidate(...)`（Redis 层），双保险。
+
+### 10.3 引导检测缓存
+
+`isSetupRequired()` 有独立内存缓存（5 分钟 TTL），避免每个请求查 user 表。
+
+---
+
+## 11. 邮件通知
+
+内置邮件通知（`src/lib/notifications.ts`，nodemailer），配置走 `SMTP_*` 环境变量。**未配置 `SMTP_HOST` 时所有通知静默跳过**（no-op），不影响业务。
+
+触发场景（均 fire-and-forget，调用方 `.catch(()=>{})`）：
+
+| 场景 | 函数 | 收件人 |
+|------|------|--------|
+| 新评论 | `notifyNewComment` | 博主（博主自己的评论跳过） |
+| 评论审核通过 | `notifyCommentApproved` | 父评论作者（有邮箱时） |
+| 新留言 | `notifyNewGuestbook` | 博主 |
+| 新友邻申请 | `notifyNewFriendRequest` | 博主 |
+
+通知目标邮箱优先级：`SMTP_NOTIFY_TO` > 站点设置 `socialLinks.email`。
 
 ---
 
@@ -753,35 +398,41 @@ Docker 中挂载持久卷到 `/app/data/uploads`，宿主机备份该目录即�
 
 | 威胁 | 防护 |
 |------|------|
-| **密码泄露** | bcrypt 哈希（cost 10+）；永不存明文/可逆 |
-| **暴力破解登录** | 登录限流（IP + 用户名维度，5 次/分钟） |
-| **会话劫持** | cookie HttpOnly + Secure + SameSite；token 随机 64 字符 |
-| **CSRF** | Server Actions 内置 origin 校验；状态变更检查同源 |
-| **XSS** | React 转义；MDX sanitize；富文本白名单 |
+| **密码泄露** | bcryptjs 哈希（cost 10）；永不存明文 |
+| **会话劫持** | cookie httpOnly + secure(prod) + sameSite=lax；token 随机 64 字符 |
+| **CSRF** | Server Actions 内置 origin 校验 |
+| **XSS** | React 转义；富文本经 sanitize-html 白名单消毒；CSS 注入防护（正则限制 style） |
 | **SQL 注入** | Drizzle 全参数化 |
-| **文件上传** | 类型白名单 + magic number + 大小限制 + 重命名 |
-| **引导页滥用** | `/setup` 强制校验无管理员才放行 |
-| **插件沙箱** | 插件代码运行在主进程（编译时集成，信任模型）；仅装可信来源 |
-| **垃圾提交** | IP 哈希 + 频率限制 + Honeypot + 待审核 |
+| **文件上传** | 类型白名单 + sharp 真实解码（magic number）+ 大小限制 + 随机重命名 |
+| **引导页滥用** | `/api/setup` 强制校验 user 表为空 + SETUP_COMPLETED 双保险 |
+| **垃圾提交** | Honeypot 字段（website）+ 所有用户提交默认 pending 待审核 |
+| **登录枚举** | 登录失败统一返回「用户名或密码错误」，不区分用户名是否存在 |
+
+> 注：当前**未实现**登录/提交限流（无 rate limiting）。如需更强防护，建议在 nginx 层加 `limit_req` 或引入应用层限流。
 
 ---
 
 ## 13. 模块划分
 
-| 模块 | 核心文件 | 扩展点 |
-|------|---------|--------|
-| Post | `lib/services/post-service.ts` | `onRenderPost` hook |
-| Gallery | `lib/services/gallery-service.ts` | - |
-| Category/Tag | `lib/db/queries/categories.ts` | - |
-| Page | `lib/db/queries/pages.ts` | - |
-| Friend | `lib/services/friend-service.ts` | - |
-| Guestbook | `lib/services/guestbook-service.ts` | `onGuestbookSubmit` hook |
-| Auth | `lib/auth.ts`, `middleware.ts` | - |
-| Settings | `lib/db/queries/settings.ts` | - |
-| **Plugin Engine** | `lib/plugins/` | 全部 hooks |
-| **Theme Engine** | `lib/theme/`, `themes/` | token + layouts |
-| **SEO** | `lib/seo/`, `app/sitemap.ts` | - |
-| **Upload** | `lib/upload.ts` | - |
+| 模块 | 核心文件 |
+|------|---------|
+| 文章 | `lib/actions/posts.ts`, `lib/db/queries/posts.ts`, `app/(public)/articles/`, `app/admin/posts/` |
+| 瞬间 | `lib/actions/moments.ts`, `lib/db/queries/moments.ts`, `app/(public)/moments/`, `app/admin/moments/` |
+| 相册 | `lib/actions/gallery.ts`, `lib/db/queries/albums.ts`, `app/(public)/gallery/`, `app/admin/gallery/` |
+| 页面 | `lib/actions/pages.ts`, `lib/db/queries/pages.ts`, `app/(public)/[slug]/`, `app/admin/pages/` |
+| 导航 | `lib/actions/navItems.ts`, `lib/navigation.ts`, `lib/db/queries/navItems.ts` |
+| 分类/标签 | `lib/actions/taxonomy.ts`, `lib/db/queries/categories.ts`, `lib/db/queries/tags.ts` |
+| 评论 | `lib/actions/interactions.ts`, `lib/actions/moderation.ts`, `lib/db/queries/comments.ts` |
+| 留言 | `lib/actions/interactions.ts`, `lib/actions/moderation.ts`, `lib/db/queries/guestbook.ts` |
+| 友邻 | `lib/actions/interactions.ts`, `lib/actions/moderation.ts`, `lib/db/queries/friends.ts` |
+| 设置 | `lib/actions/settings.ts`, `lib/db/queries/settings.ts` |
+| 认证 | `lib/auth.ts`, `lib/validators/auth.ts`, `app/api/auth/`, `proxy.ts` |
+| 引导 | `lib/setup.ts`, `app/setup/`, `app/api/setup/` |
+| 上传 | `lib/upload.ts`, `app/api/upload/`, `components/admin/image-upload.tsx` |
+| 渲染 | `lib/render.ts`（marked + shiki + sanitize-html） |
+| 缓存 | `lib/cache.ts`, `lib/redis.ts` |
+| 通知 | `lib/notifications.ts` |
+| SEO | `app/sitemap.ts`, `app/robots.ts`, 各页 `generateMetadata` |
 
 ---
 
@@ -794,77 +445,72 @@ Docker 中挂载持久卷到 `/app/data/uploads`，宿主机备份该目录即�
                  │
                  ▼
        ┌─────────────────┐
-       │   Nginx (443)   │  ← Let's Encrypt HTTPS
+       │   nginx (443)   │  ← Let's Encrypt HTTPS，/uploads/ 直出
        │   反向代理+静态  │
        └────────┬────────┘
                 │ :3000
        ┌────────▼────────┐        ┌──────────────┐
-       │   App (Bun)     │───────▶│ PostgreSQL   │
-       │   Next.js SSR   │        │   :5432      │
-       └────────┬────────┘        └──────────────┘
-                │
-       ┌────────▼────────┐
-       │ /app/data/      │  持久卷
-       │  uploads/       │
-       └─────────────────┘
+       │   app (Bun)     │───────▶│ PostgreSQL   │ :5432
+       │   Next.js SSR   │        └──────────────┘
+       └────────┬────────┘
+                │            ┌──────────────┐
+                └───────────▶│   Redis 7    │ :6379 (可选缓存)
+                             └──────────────┘
+       ┌─────────────────────┐
+       │ /app/data/uploads   │  持久卷（nginx alias 直出）
+       └─────────────────────┘
 ```
 
-### 14.2 compose 服务
+### 14.2 compose 服务（5 个）
 
-```yaml
-services:
-  app:        # 多阶段构建，最终基于 oven/bun，体积小
-    build: .
-    env_file: .env
-    volumes: [uploads:/app/data/uploads]
-    depends_on: [postgres]
-  postgres:
-    image: postgres:16-alpine
-    volumes: [pgdata:/var/lib/postgresql/data]
-  nginx:
-    image: nginx:alpine
-    ports: ["80:80", "443:443"]
-    volumes: [./nginx.conf:/etc/nginx/conf.d/default.conf, certs:/etc/nginx/certs]
-volumes: { uploads: {}, pgdata: {}, certs: {} }
-```
+| 服务 | 镜像 | 作用 |
+|------|------|------|
+| `app` | 自构建（oven/bun:1） | Next.js standalone 产物，挂 uploads 卷 |
+| `postgres` | postgres:16-alpine | 数据库，healthcheck pg_isready |
+| `redis` | redis:7-alpine | 缓存，RDB 持久化，healthcheck ping |
+| `nginx` | nginx:alpine | 80+443 反代 + 静态，挂 nginx.conf/certs/uploads |
+| `certbot` | certbot/certbot | 仅签发/续期时触发（profile=cert） |
 
-### 14.3 Bun Dockerfile
+卷：`uploads`, `pgdata`, `redisdata`, `certs`, `certbot-www`。
 
-```dockerfile
-# 多阶段：构建用全镜像，运行用精简
-FROM oven/bun:1 AS base
-WORKDIR /app
-COPY package.json bun.lock ./
-RUN bun install --frozen-lockfile
-COPY . .
-RUN bun run build
+### 14.3 Dockerfile 要点（多阶段）
 
-FROM oven/bun:1-slim AS runner
-WORKDIR /app
-COPY --from=base /app/.next/standalone ./
-COPY --from=base /app/.next/static ./.next/static
-COPY --from=base /app/public ./public
-EXPOSE 3000
-CMD ["bun", "run", "server.js"]
-```
+- **base**（oven/bun:1）：`bun install --frozen-lockfile` → COPY → **构建期 `ARG DATABASE_URL` 注入**（让 ISR 预渲染能连库）→ `bun run build`
+- **runner**（oven/bun:1-slim）：复制 `.next/standalone` + `static` + `public`
+  - ⚠️ **手动带入 `sharp`/`@img`**（standalone 不追踪原生二进制）和 **`shiki`/`@shikijs`**（语法数据文件），否则上传/高亮会运行时报错
+  - `VOLUME ["/app/data/uploads"]`, `EXPOSE 3000`, `CMD ["bun","run","server.js"]`
 
-### 14.4 环境变量（.env）
+> 必须在 `next.config.ts` 开启 `output: 'standalone'`。
+
+### 14.4 nginx 配置要点
+
+- 主域（如 `www.moecx.com`）+ 根域 301 → www，全程 HTTPS
+- `client_max_body_size 6m`（5MB 上传 + 余量）
+- `/uploads/` → `alias` 到上传卷，`expires 1y immutable`
+- `/` → `proxy_pass http://app:3000`，带 `X-Real-IP`/`X-Forwarded-For`/`X-Forwarded-Proto` + WebSocket Upgrade 头
+- `nginx.bootstrap.conf`：首次签发证书前临时用（仅 :80，无 ssl 指令，证书不存在时也能启动）
+
+### 14.5 环境变量（生产 .env）
 
 ```bash
-DATABASE_URL=postgresql://blog:password@postgres:5432/blog
-SESSION_SECRET=                          # 随机 64 字符，签发/校验 session
-APP_URL=https://your-blog.com
+DATABASE_URL=postgresql://blog:强密码@postgres:5432/blog
+DB_PASSWORD=强密码              # compose 注入给 postgres
+APP_URL=https://你的域名        # ⚠️ 必填，影响 sitemap/canonical/OG/邮件
+REDIS_URL=redis://redis:6379/0
 UPLOAD_DIR=/app/data/uploads
 MAX_UPLOAD_SIZE_MB=5
-SETUP_COMPLETED=                         # 首次引导完成后置 true（双保险）
+SETUP_COMPLETED=                # 引导完成后可置 true（双保险）
+# SMTP（可选，不配则不发通知）
+SMTP_HOST=...  SMTP_PORT=465  SMTP_SECURE=true
+SMTP_USER=...  SMTP_PASSWORD=...  SMTP_FROM=...  SMTP_NOTIFY_TO=...
 ```
 
-### 14.5 备份
+### 14.6 备份
 
-- **数据库**：`pg_dump` 定时任务 → 打包到宿主机/对象存储
+- **数据库**：`pg_dump` 定时打包到宿主机/对象存储
 - **图片**：备份 `/app/data/uploads` 卷
-- **配置**：`.env`、`plugins.config.ts`、`themes.config.ts` 纳入 Git
+- **配置**：`.env` 纳入服务器管理（不入 Git）
 
 ---
 
-*文档版本：v2.0 · 运行时 Bun · 自托管 Docker · 最后更新 2026-06-15*
+*文档版本：v3.0 · 如实反映代码 · 最后更新 2026-06-18*

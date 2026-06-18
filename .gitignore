@@ -39,5 +39,7 @@ data/
 # ==================== 杂项垃圾 ====================
 .DS_Store
 Thumbs.db
+# Windows: cmd 的 > nul 在 bash 下会被当成文件名误建
+nul
 # 误建的 mkdir -p 副作用目录
 -p/

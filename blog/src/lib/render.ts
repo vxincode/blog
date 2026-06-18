@@ -13,7 +13,9 @@ import rehypeParse from 'rehype-parse'
 import rehypeShiki from '@shikijs/rehype'
 import rehypeStringify from 'rehype-stringify'
 
-const HTML_BLOCK_PATTERN = /^\s*<(p|h[1-6]|div|section|article|ul|ol|li|blockquote|pre|table|img|figure|h1|h2|h3|h4)\b/i
+// 以块级标签开头判定为 HTML。包含 style/script：富文本粘贴的 HTML 偶尔以
+// <style>/<script> 起始，否则会被误判为 Markdown 导致摘要提取残留样式/脚本内容。
+const HTML_BLOCK_PATTERN = /^\s*<(p|h[1-6]|div|section|article|ul|ol|li|blockquote|pre|table|img|figure|style|script|h1|h2|h3|h4)\b/i
 
 /** sanitize-html 配置：允许富文本编辑器的常用标签，禁止脚本/事件/危险属性 */
 const SANITIZE_OPTIONS = {
